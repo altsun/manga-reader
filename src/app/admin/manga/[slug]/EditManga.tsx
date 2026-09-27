@@ -1,0 +1,111 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Cover } from "@/components/Cover";
+import { processImage } from "@/lib/client/process-images";
+import { api, uploadToDrive } from "@/lib/client/upload";
+import type { Manga } from "@/lib/types";
+
+export function EditManga({ manga }: { manga: Manga }) {
+  const router = useRouter();
+  const [title, setTitle] = useState(manga.title);
+  const [description, setDescription] = useState(manga.description);
+  const [genres, setGenres] = useState(manga.genres.join(", "));
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const endpoint = `/api/admin/manga/${manga.slug}`;
+
+  async function run(label: string, task: () => Promise<void>) {
+    setBusy(true);
+    setStatus(label);
+    try {
+      await task();
+      setStatus("Đã lưu ✓");
+      router.refresh();
+    } catch (err) {
+      setStatus(`Lỗi: ${(err as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    run("Đang lưu…", async () => {
+      await api(endpoint, {
+        method: "PATCH",
+        body: {
+          title,
+          description,
+          genres: genres
+            .split(",")
+            .map((g) => g.trim())
+            .filter(Boolean),
+        },
+      });
+    });
+  };
+
+  const uploadCover = (file: File) =>
+    run("Đang upload ảnh bìa…", async () => {
+      const [page] = await processImage(file);
+      const coverFileId = await uploadToDrive(page.blob, manga.folderId, `cover_${Date.now()}`);
+      await api(endpoint, { method: "PATCH", body: { coverFileId } });
+    });
+
+  const remove = () => {
+    if (window.prompt(`Gõ "${manga.slug}" để xác nhận xoá truyện (thư mục sẽ vào thùng rác Drive):`) !== manga.slug) {
+      return;
+    }
+    run("Đang xoá…", async () => {
+      await api(endpoint, { method: "DELETE" });
+      router.push("/admin");
+    });
+  };
+
+  return (
+    <section className="flex flex-col gap-6 sm:flex-row">
+      <label className="group relative w-40 shrink-0 cursor-pointer self-center sm:self-start">
+        <Cover fileId={manga.coverFileId} title="Chưa có ảnh bìa" />
+        <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/60 text-sm opacity-0 transition-opacity group-hover:opacity-100">
+          Đổi ảnh bìa
+        </span>
+        <input
+          type="file"
+          accept="image/*"
+          className="hidden"
+          disabled={busy}
+          onChange={(e) => e.target.files?.[0] && uploadCover(e.target.files[0])}
+        />
+      </label>
+
+      <form onSubmit={save} className="flex flex-1 flex-col gap-3">
+        <input value={title} onChange={(e) => setTitle(e.target.value)} className="input text-lg font-semibold" />
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Mô tả"
+          rows={4}
+          className="input"
+        />
+        <input
+          value={genres}
+          onChange={(e) => setGenres(e.target.value)}
+          placeholder="Thể loại, cách nhau bằng dấu phẩy"
+          className="input"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn-primary" disabled={busy}>
+            Lưu thông tin
+          </button>
+          <button type="button" onClick={remove} className="btn-ghost text-accent" disabled={busy}>
+            Xoá truyện
+          </button>
+          <span className="text-sm text-muted">{status}</span>
+        </div>
+      </form>
+    </section>
+  );
+}

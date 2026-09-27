@@ -1,0 +1,53 @@
+import { guardAdminApi } from "@/lib/auth";
+import { trashFile } from "@/lib/drive";
+import { updateIndex } from "@/lib/manga-index";
+
+type Ctx = RouteContext<"/api/admin/manga/[slug]">;
+
+/** Sửa thông tin truyện (tên, mô tả, thể loại, ảnh bìa). */
+export async function PATCH(req: Request, ctx: Ctx) {
+  const denied = await guardAdminApi(req);
+  if (denied) return denied;
+  const { slug } = await ctx.params;
+  const body = (await req.json()) as {
+    title?: string;
+    description?: string;
+    genres?: string[];
+    coverFileId?: string;
+  };
+
+  const result = await updateIndex(async (index) => {
+    const manga = index.mangas.find((m) => m.slug === slug);
+    if (!manga) return null;
+    if (body.title?.trim()) manga.title = body.title.trim();
+    if (body.description !== undefined) manga.description = body.description.trim();
+    if (body.genres) manga.genres = body.genres;
+    if (body.coverFileId) {
+      if (manga.coverFileId && manga.coverFileId !== body.coverFileId) {
+        await trashFile(manga.coverFileId).catch(() => {});
+      }
+      manga.coverFileId = body.coverFileId;
+    }
+    manga.updatedAt = new Date().toISOString();
+    return manga;
+  });
+  if (!result) return Response.json({ error: "Không tìm thấy truyện" }, { status: 404 });
+  return Response.json({ manga: result });
+}
+
+/** Xoá truyện: chuyển thư mục vào thùng rác Drive và gỡ khỏi index. */
+export async function DELETE(req: Request, ctx: Ctx) {
+  const denied = await guardAdminApi(req);
+  if (denied) return denied;
+  const { slug } = await ctx.params;
+
+  const removed = await updateIndex(async (index) => {
+    const i = index.mangas.findIndex((m) => m.slug === slug);
+    if (i < 0) return false;
+    await trashFile(index.mangas[i].folderId);
+    index.mangas.splice(i, 1);
+    return true;
+  });
+  if (!removed) return Response.json({ error: "Không tìm thấy truyện" }, { status: 404 });
+  return Response.json({ ok: true });
+}
