@@ -2,11 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { collectImageFiles, processImage } from "@/lib/client/process-images";
-import { api, runPool, uploadToDrive } from "@/lib/client/upload";
-import type { Page } from "@/lib/types";
-
-const CONCURRENCY = 4;
+import { collectImageFiles } from "@/lib/client/process-images";
+import { uploadChapter } from "@/lib/client/upload";
 
 type State =
   | { phase: "idle" }
@@ -30,36 +27,15 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
       const images = await collectImageFiles(files);
       if (images.length === 0) throw new Error("Không tìm thấy ảnh nào (hỗ trợ jpg, png, webp, gif, avif, zip).");
 
-      const { folderId } = await api<{ folderId: string }>(`/api/admin/manga/${mangaSlug}/chapters`, {
-        method: "POST",
-        body: { number: chapterNumber },
+      const { pageCount } = await uploadChapter({
+        mangaSlug,
+        number: chapterNumber,
+        title,
+        images,
+        onProgress: (done, total) => setState({ phase: "working", message: "Đang nén & upload", done, total }),
       });
 
-      let done = 0;
-      const progress = () =>
-        setState({ phase: "working", message: "Đang nén & upload", done, total: images.length });
-      progress();
-
-      // Mỗi file có thể bị cắt thành nhiều trang (ảnh quá dài) → kết quả là mảng các trang.
-      const perFile = await runPool(images, CONCURRENCY, async (file, i) => {
-        const slices = await processImage(file);
-        const pages: Page[] = [];
-        for (const [j, slice] of slices.entries()) {
-          const name = String(i + 1).padStart(3, "0") + (slices.length > 1 ? `-${j + 1}` : "");
-          pages.push({ id: await uploadToDrive(slice.blob, folderId, name), w: slice.w, h: slice.h });
-        }
-        done++;
-        progress();
-        return pages;
-      });
-
-      setState({ phase: "working", message: "Đang lưu chương…", done, total: images.length });
-      await api(`/api/admin/manga/${mangaSlug}/chapters`, {
-        method: "PUT",
-        body: { number: chapterNumber, title, folderId, pages: perFile.flat() },
-      });
-
-      setState({ phase: "done", message: `Đã upload chương ${chapterNumber} (${perFile.flat().length} trang) ✓` });
+      setState({ phase: "done", message: `Đã upload chương ${chapterNumber} (${pageCount} trang) ✓` });
       setFiles([]);
       setTitle("");
       setNumber(String(Math.floor(chapterNumber) + 1));

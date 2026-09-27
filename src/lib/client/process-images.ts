@@ -16,6 +16,12 @@ function mimeFromName(name: string): string {
   return `image/${ext}`;
 }
 
+/** File có thể dùng làm trang truyện: ảnh hoặc .zip chứa ảnh. */
+export function isUploadable(name: string): boolean {
+  const base = name.split("/").pop() ?? name;
+  return !base.startsWith(".") && (IMAGE_EXT.test(base) || /\.zip$/i.test(base));
+}
+
 /** Giải nén các file .zip, lọc lấy ảnh và sắp xếp theo tên tự nhiên (1, 2, 10 thay vì 1, 10, 2). */
 export async function collectImageFiles(files: File[]): Promise<File[]> {
   const images: File[] = [];

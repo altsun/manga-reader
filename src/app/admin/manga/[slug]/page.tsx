@@ -6,6 +6,7 @@ import { readIndexFresh } from "@/lib/manga-index";
 import { ChapterList } from "./ChapterList";
 import { EditManga } from "./EditManga";
 import { UploadChapter } from "./UploadChapter";
+import { UploadFolder } from "./UploadFolder";
 
 export const metadata: Metadata = { title: "Quản lý truyện" };
 
@@ -33,6 +34,11 @@ export default async function AdminMangaPage({ params }: PageProps<"/admin/manga
       <section>
         <h2 className="mb-3 text-lg font-semibold">Upload chương</h2>
         <UploadChapter mangaSlug={manga.slug} suggestedNumber={Math.floor(lastNumber) + 1} />
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">Upload nhiều chương từ thư mục</h2>
+        <UploadFolder mangaSlug={manga.slug} existingNumbers={manga.chapters.map((c) => c.number)} />
       </section>
 
       <section>
