@@ -3,6 +3,9 @@ import type { Page } from "@/lib/types";
 
 const CONCURRENCY = 4;
 
+/** Ảnh của một trang: file có sẵn, hoặc hàm tải ảnh về (crawl) — chỉ gọi khi tới lượt xử lý. */
+export type ImageSource = Blob | (() => Promise<Blob>);
+
 export async function api<T>(url: string, init: { method: string; body?: unknown }): Promise<T> {
   const res = await fetch(url, {
     method: init.method,
@@ -54,13 +57,13 @@ export async function runPool<T, R>(items: T[], limit: number, worker: (item: T,
 
 /**
  * Upload một chương hoàn chỉnh: tạo thư mục trên Drive → nén & upload từng ảnh → ghi vào index.
- * `images` phải là danh sách ảnh đã lọc & sắp xếp (xem collectImageFiles).
+ * `images` phải là danh sách ảnh đã lọc & sắp xếp theo thứ tự đọc (xem collectImageFiles).
  */
 export async function uploadChapter(opts: {
   mangaSlug: string;
   number: number;
   title: string;
-  images: File[];
+  images: ImageSource[];
   onProgress?: (done: number, total: number) => void;
 }): Promise<{ pageCount: number }> {
   const { mangaSlug, number, title, images, onProgress } = opts;
@@ -73,8 +76,8 @@ export async function uploadChapter(opts: {
   onProgress?.(done, images.length);
 
   // Mỗi file có thể bị cắt thành nhiều trang (ảnh quá dài) → kết quả là mảng các trang.
-  const perFile = await runPool(images, CONCURRENCY, async (file, i) => {
-    const slices = await processImage(file);
+  const perFile = await runPool(images, CONCURRENCY, async (source, i) => {
+    const slices = await processImage(typeof source === "function" ? await source() : source);
     const pages: Page[] = [];
     for (const [j, slice] of slices.entries()) {
       const name = String(i + 1).padStart(3, "0") + (slices.length > 1 ? `-${j + 1}` : "");

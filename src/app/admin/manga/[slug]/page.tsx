@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getAdminEmail } from "@/lib/auth";
+import { SUPPORTED_SITES } from "@/lib/crawlers";
 import { readIndexFresh } from "@/lib/manga-index";
 import { ChapterList } from "./ChapterList";
+import { CrawlChapters } from "./CrawlChapters";
 import { EditManga } from "./EditManga";
 import { UploadChapter } from "./UploadChapter";
 import { UploadFolder } from "./UploadFolder";
@@ -39,6 +41,16 @@ export default async function AdminMangaPage({ params }: PageProps<"/admin/manga
       <section>
         <h2 className="mb-3 text-lg font-semibold">Upload nhiều chương từ thư mục</h2>
         <UploadFolder mangaSlug={manga.slug} existingNumbers={manga.chapters.map((c) => c.number)} />
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">Crawl từ web khác</h2>
+        <CrawlChapters
+          mangaSlug={manga.slug}
+          sourceUrl={manga.sourceUrl}
+          existingNumbers={manga.chapters.map((c) => c.number)}
+          supportedSites={SUPPORTED_SITES}
+        />
       </section>
 
       <section>

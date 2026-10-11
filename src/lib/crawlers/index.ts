@@ -1,0 +1,88 @@
+import "server-only";
+import { truyenqq } from "./truyenqq";
+import type { Crawler, SourceManga } from "./types";
+
+const CRAWLERS: Crawler[] = [truyenqq];
+
+export const SUPPORTED_SITES = CRAWLERS.map((c) => c.name);
+
+export class CrawlError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+const USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+
+function parseUrl(raw: string): URL {
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol === "https:" || url.protocol === "http:") return url;
+  } catch {}
+  throw new CrawlError("Link không hợp lệ");
+}
+
+function resolve(raw: string): { crawler: Crawler; url: URL } {
+  const url = parseUrl(raw);
+  const crawler = CRAWLERS.find((c) => c.matches(url));
+  if (!crawler) throw new CrawlError(`Chưa hỗ trợ ${url.hostname} (hỗ trợ: ${SUPPORTED_SITES.join(", ")})`);
+  return { crawler, url };
+}
+
+async function fetchSource(url: URL, referer?: string): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { "User-Agent": USER_AGENT, "Accept-Language": "vi,en;q=0.8", ...(referer && { Referer: referer }) },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (err) {
+    throw new CrawlError(`Không kết nối được ${url.hostname}: ${(err as Error).message}`, 502);
+  }
+  if (res.headers.get("cf-mitigated") === "challenge") {
+    throw new CrawlError(
+      `${url.hostname} đang chặn server bằng Cloudflare. Hãy crawl khi chạy app trên máy cá nhân (pnpm dev).`,
+      502,
+    );
+  }
+  if (!res.ok) throw new CrawlError(`${url.hostname} trả về lỗi ${res.status}`, 502);
+  return res;
+}
+
+/** Nhận link trang truyện (hoặc link một chương) → tên truyện + danh sách chương. */
+export async function fetchManga(raw: string): Promise<SourceManga> {
+  const { crawler, url } = resolve(raw);
+  const mangaUrl = crawler.mangaUrl(url);
+  const parsed = crawler.parseManga(await (await fetchSource(mangaUrl)).text(), mangaUrl);
+  if (parsed.chapters.length === 0) {
+    throw new CrawlError("Không tìm thấy chương nào — link sai hoặc trang nguồn đã đổi giao diện", 502);
+  }
+  return { url: mangaUrl.href, ...parsed, chapters: parsed.chapters.sort((a, b) => a.number - b.number) };
+}
+
+export async function fetchChapterImages(raw: string): Promise<string[]> {
+  const { crawler, url } = resolve(raw);
+  const images = crawler.parseChapter(await (await fetchSource(url)).text(), url);
+  if (images.length === 0) throw new CrawlError("Không tìm thấy ảnh nào trong chương", 502);
+  return images;
+}
+
+/** Tải ảnh kèm Referer của trang nguồn — CDN của các web truyện thường chặn hotlink. */
+export async function fetchImage(rawUrl: string, rawRef: string): Promise<Response> {
+  const { url: ref } = resolve(rawRef);
+  const res = await fetchSource(parseUrl(rawUrl), `${ref.origin}/`);
+  const type = res.headers.get("content-type") ?? "";
+  if (!type.startsWith("image/")) throw new CrawlError(`Link không phải ảnh (${type || "không rõ định dạng"})`, 502);
+  return res;
+}
+
+export function crawlErrorResponse(err: unknown): Response {
+  if (err instanceof CrawlError) return Response.json({ error: err.message }, { status: err.status });
+  console.error(err);
+  return Response.json({ error: `Lỗi khi crawl: ${(err as Error).message}` }, { status: 500 });
+}

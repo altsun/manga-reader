@@ -67,7 +67,7 @@ function makeCanvas(w: number, h: number) {
 }
 
 /** Resize về tối đa 1600px chiều ngang, chuyển WebP, cắt ảnh quá dài. Một file có thể thành nhiều trang. */
-export async function processImage(file: File): Promise<Omit<ProcessedPage, "name">[]> {
+export async function processImage(file: Blob): Promise<Omit<ProcessedPage, "name">[]> {
   const bitmap = await createImageBitmap(file);
   try {
     const scale = Math.min(1, MAX_WIDTH / bitmap.width);

@@ -20,6 +20,8 @@ export type Manga = {
   genres: string[];
   coverFileId: string | null;
   folderId: string;
+  /** Link trang truyện ở web nguồn, nhớ lại cho lần crawl sau. */
+  sourceUrl?: string;
   createdAt: string;
   updatedAt: string;
   chapters: Chapter[];

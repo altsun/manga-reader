@@ -4,7 +4,7 @@ import { updateIndex } from "@/lib/manga-index";
 
 type Ctx = RouteContext<"/api/admin/manga/[slug]">;
 
-/** Sửa thông tin truyện (tên, mô tả, thể loại, ảnh bìa). */
+/** Sửa thông tin truyện (tên, mô tả, thể loại, ảnh bìa, link nguồn crawl). */
 export async function PATCH(req: Request, ctx: Ctx) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
@@ -14,6 +14,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     description?: string;
     genres?: string[];
     coverFileId?: string;
+    sourceUrl?: string;
   };
 
   const result = await updateIndex(async (index) => {
@@ -28,7 +29,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
       }
       manga.coverFileId = body.coverFileId;
     }
-    manga.updatedAt = new Date().toISOString();
+    if (body.sourceUrl !== undefined) manga.sourceUrl = body.sourceUrl.trim() || undefined;
+    // Chỉ lưu link nguồn thì không tính là cập nhật truyện (index sắp theo updatedAt).
+    if (Object.keys(body).some((key) => key !== "sourceUrl")) manga.updatedAt = new Date().toISOString();
     return manga;
   });
   if (!result) return Response.json({ error: "Không tìm thấy truyện" }, { status: 404 });

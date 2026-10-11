@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { collectImageFiles, isUploadable } from "@/lib/client/process-images";
 import { uploadChapter } from "@/lib/client/upload";
-import { chapterLabel, chapterSlug } from "@/lib/slug";
+import { chapterLabel, chapterSlug, parseChapterName } from "@/lib/slug";
 
 /** File kèm đường dẫn tính từ thư mục cha (phần tử đầu tiên là tên thư mục chương). */
 type Entry = { path: string[]; file: File };
@@ -23,21 +23,6 @@ type RowStatus =
   | { kind: "error"; message: string };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const CHAPTER_WORD = /(?:chapter|chap|ch|chương|chuong|tập|tap|episode|ep)[\s._-]*(\d+(?:[.,]\d+)?)/i;
-
-/** "Chapter 138 Dungeon Crisis!!" → { number: 138, title: "Dungeon Crisis!!" } */
-export function parseChapterName(name: string): { number: number; title: string } | null {
-  const match = name.match(CHAPTER_WORD) ?? name.match(/(\d+(?:[.,]\d+)?)/);
-  if (!match || match.index === undefined) return null;
-  const number = Number(match[1].replace(",", "."));
-  if (!Number.isFinite(number)) return null;
-  const title = name
-    .slice(match.index + match[0].length)
-    .replace(/^[\s\-–—:._)\]]+/, "")
-    .trim();
-  return { number, title };
-}
-
 /** Gom file theo thư mục con cấp 1; file .zip nằm thẳng trong thư mục cha cũng tính là một chương. */
 function groupEntries(entries: Entry[]): Group[] {
   const byName = new Map<string, File[]>();
