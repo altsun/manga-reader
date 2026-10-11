@@ -1,15 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { filesFromPaste, readClipboardImages } from "@/lib/client/clipboard";
 import { collectImageFiles } from "@/lib/client/process-images";
 import { uploadChapter } from "@/lib/client/upload";
+import { chapterSlug } from "@/lib/slug";
+import { FilePreview } from "./FilePreview";
 
 type State =
   | { phase: "idle" }
   | { phase: "working"; message: string; done: number; total: number }
-  | { phase: "done"; message: string }
+  | { phase: "done"; message: string; href: string }
   | { phase: "error"; message: string };
 
 export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: string; suggestedNumber: number }) {
@@ -70,7 +73,11 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
         onProgress: (done, total) => setState({ phase: "working", message: "Đang nén & upload", done, total }),
       });
 
-      setState({ phase: "done", message: `Đã upload chương ${chapterNumber} (${pageCount} trang) ✓` });
+      setState({
+        phase: "done",
+        message: `Đã upload chương ${chapterNumber} (${pageCount} trang) ✓`,
+        href: `/manga/${mangaSlug}/${chapterSlug(chapterNumber)}`,
+      });
       clearFiles();
       setTitle("");
       setNumber(String(Math.floor(chapterNumber) + 1));
@@ -151,6 +158,12 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
         )}
       </div>
 
+      <FilePreview
+        files={files}
+        disabled={working}
+        onRemove={(file) => setFiles((prev) => prev.filter((f) => f !== file))}
+      />
+
       {state.phase === "working" && (
         <div className="flex flex-col gap-1">
           <div className="h-2 overflow-hidden rounded-full bg-surface-2">
@@ -165,7 +178,14 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
           </p>
         </div>
       )}
-      {state.phase === "done" && <p className="text-sm text-green-400">{state.message}</p>}
+      {state.phase === "done" && (
+        <p className="text-sm text-green-400">
+          {state.message}{" "}
+          <Link href={state.href} target="_blank" className="text-accent hover:underline">
+            Xem chương vừa upload →
+          </Link>
+        </p>
+      )}
       {state.phase === "error" && <p className="text-sm text-accent">Lỗi: {state.message}</p>}
 
       <button

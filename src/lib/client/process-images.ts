@@ -10,6 +10,9 @@ const QUALITY = 0.85;
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
+/** Thứ tự trang khi upload: sắp theo tên tự nhiên. */
+export const compareNames = (a: { name: string }, b: { name: string }) => collator.compare(a.name, b.name);
+
 function mimeFromName(name: string): string {
   const ext = name.split(".").pop()?.toLowerCase();
   if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
@@ -40,7 +43,7 @@ export async function collectImageFiles(files: File[]): Promise<File[]> {
       images.push(file);
     }
   }
-  return images.sort((a, b) => collator.compare(a.name, b.name));
+  return images.sort(compareNames);
 }
 
 async function encode(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<Blob> {
