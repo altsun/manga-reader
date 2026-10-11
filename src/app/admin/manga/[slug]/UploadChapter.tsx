@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { filesFromPaste, readClipboardImages } from "@/lib/client/clipboard";
 import { collectImageFiles } from "@/lib/client/process-images";
 import { uploadChapter } from "@/lib/client/upload";
 
@@ -19,6 +20,40 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
   const [dragging, setDragging] = useState(false);
   const [state, setState] = useState<State>({ phase: "idle" });
   const working = state.phase === "working";
+  // Đếm số ảnh đã dán để đặt tên clipboard-0001, 0002… đúng thứ tự dán.
+  const pastedRef = useRef(0);
+
+  function addPasted(pasted: File[]) {
+    if (pasted.length === 0) return;
+    pastedRef.current += pasted.length;
+    setFiles((prev) => [...prev, ...pasted]);
+    setState({ phase: "idle" });
+  }
+
+  function clearFiles() {
+    setFiles([]);
+    pastedRef.current = 0;
+  }
+
+  useEffect(() => {
+    if (working) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const pasted = filesFromPaste(e, pastedRef.current);
+      if (pasted.length === 0) return; // dán chữ vào ô input như bình thường
+      e.preventDefault();
+      addPasted(pasted);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [working]);
+
+  async function pasteFromButton() {
+    try {
+      addPasted(await readClipboardImages(pastedRef.current));
+    } catch (err) {
+      setState({ phase: "error", message: (err as Error).message });
+    }
+  }
 
   async function upload() {
     const chapterNumber = Number(number);
@@ -36,7 +71,7 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
       });
 
       setState({ phase: "done", message: `Đã upload chương ${chapterNumber} (${pageCount} trang) ✓` });
-      setFiles([]);
+      clearFiles();
       setTitle("");
       setNumber(String(Math.floor(chapterNumber) + 1));
       router.refresh();
@@ -48,7 +83,9 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
   function onDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragging(false);
-    if (!working) setFiles(Array.from(e.dataTransfer.files));
+    if (working) return;
+    clearFiles();
+    setFiles(Array.from(e.dataTransfer.files));
   }
 
   return (
@@ -88,7 +125,7 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
           {files.length > 0 ? `Đã chọn ${files.length} file` : "Kéo thả ảnh hoặc file .zip vào đây"}
         </span>
         <span className="text-sm text-muted">
-          hoặc bấm để chọn · ảnh được sắp theo tên file, tự nén sang WebP
+          hoặc bấm để chọn · Ctrl+V để dán ảnh từ clipboard · ảnh được sắp theo tên file, tự nén sang WebP
         </span>
         <input
           type="file"
@@ -96,9 +133,23 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
           accept="image/*,.zip"
           className="hidden"
           disabled={working}
-          onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+          onChange={(e) => {
+            clearFiles();
+            setFiles(Array.from(e.target.files ?? []));
+          }}
         />
       </label>
+
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={pasteFromButton} disabled={working} className="btn-ghost">
+          Dán ảnh từ clipboard
+        </button>
+        {files.length > 0 && (
+          <button type="button" onClick={clearFiles} disabled={working} className="btn-ghost">
+            Xoá danh sách
+          </button>
+        )}
+      </div>
 
       {state.phase === "working" && (
         <div className="flex flex-col gap-1">

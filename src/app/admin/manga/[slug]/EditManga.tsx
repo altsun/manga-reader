@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Cover } from "@/components/Cover";
+import { readClipboardImages } from "@/lib/client/clipboard";
 import { processImage } from "@/lib/client/process-images";
 import { api, uploadToDrive } from "@/lib/client/upload";
 import type { Manga } from "@/lib/types";
@@ -55,6 +56,15 @@ export function EditManga({ manga }: { manga: Manga }) {
       await api(endpoint, { method: "PATCH", body: { coverFileId } });
     });
 
+  const pasteCover = async () => {
+    try {
+      const [file] = await readClipboardImages();
+      uploadCover(file);
+    } catch (err) {
+      setStatus(`Lỗi: ${(err as Error).message}`);
+    }
+  };
+
   const remove = () => {
     if (window.prompt(`Gõ "${manga.slug}" để xác nhận xoá truyện (thư mục sẽ vào thùng rác Drive):`) !== manga.slug) {
       return;
@@ -67,19 +77,24 @@ export function EditManga({ manga }: { manga: Manga }) {
 
   return (
     <section className="flex flex-col gap-6 sm:flex-row">
-      <label className="group relative w-40 shrink-0 cursor-pointer self-center sm:self-start">
-        <Cover fileId={manga.coverFileId} title="Chưa có ảnh bìa" />
-        <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/60 text-sm opacity-0 transition-opacity group-hover:opacity-100">
-          Đổi ảnh bìa
-        </span>
-        <input
-          type="file"
-          accept="image/*"
-          className="hidden"
-          disabled={busy}
-          onChange={(e) => e.target.files?.[0] && uploadCover(e.target.files[0])}
-        />
-      </label>
+      <div className="flex w-40 shrink-0 flex-col gap-2 self-center sm:self-start">
+        <label className="group relative cursor-pointer">
+          <Cover fileId={manga.coverFileId} title="Chưa có ảnh bìa" />
+          <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/60 text-sm opacity-0 transition-opacity group-hover:opacity-100">
+            Đổi ảnh bìa
+          </span>
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            disabled={busy}
+            onChange={(e) => e.target.files?.[0] && uploadCover(e.target.files[0])}
+          />
+        </label>
+        <button type="button" onClick={pasteCover} disabled={busy} className="btn-ghost text-sm">
+          Dán ảnh bìa
+        </button>
+      </div>
 
       <form onSubmit={save} className="flex flex-1 flex-col gap-3">
         <input value={title} onChange={(e) => setTitle(e.target.value)} className="input text-lg font-semibold" />
