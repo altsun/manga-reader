@@ -218,7 +218,16 @@ export function CrawlChapters({
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <input type="checkbox" checked={checked} readOnly disabled={working || duplicate} />
+                      {/* Chỉ để hiển thị: click do label xử lý (cần biết phím Shift). Để ô tự nhận click thì
+                          preventDefault sẽ khiến trình duyệt khôi phục dấu tích cũ sau khi React đã vẽ lại. */}
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        readOnly
+                        tabIndex={-1}
+                        disabled={working || duplicate}
+                        className="pointer-events-none"
+                      />
                       <span className="truncate">{chapterLabel(chapter)}</span>
                     </span>
                     <span className="shrink-0 text-muted">
