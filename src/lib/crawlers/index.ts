@@ -1,8 +1,10 @@
 import "server-only";
 import { truyenqq } from "./truyenqq";
+import { truyenqqko } from "./truyenqqko";
 import type { Crawler, SourceManga } from "./types";
 
-const CRAWLERS: Crawler[] = [truyenqq];
+// truyenqqko phải đứng trước truyenqq vì truyenqq nhận mọi tên miền chứa "truyenqq".
+const CRAWLERS: Crawler[] = [truyenqqko, truyenqq];
 
 export const SUPPORTED_SITES = CRAWLERS.map((c) => c.name);
 

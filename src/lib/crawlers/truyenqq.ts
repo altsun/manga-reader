@@ -41,7 +41,7 @@ export const truyenqq: Crawler = {
 };
 
 /** "281-7" → 281.7 (dự phòng khi chữ trên link không có số chương). */
-function numberFromSlug(slug: string): { number: number; title: string } | null {
+export function numberFromSlug(slug: string): { number: number; title: string } | null {
   const match = slug.match(/^(\d+)(?:-(\d+))?/);
   return match ? { number: Number(match[2] ? `${match[1]}.${match[2]}` : match[1]), title: "" } : null;
 }
