@@ -52,7 +52,8 @@ export const getIndex = unstable_cache(
     if (!isDriveConfigured()) return emptyIndex();
     return readIndexFresh();
   },
-  [INDEX_TAG],
+  // Đổi "v2" khi đổi cấu trúc index để không đọc nhầm bản cache cũ (Data Cache giữ qua các lần deploy).
+  [INDEX_TAG, "v2"],
   { tags: [INDEX_TAG], revalidate: 3600 },
 );
 

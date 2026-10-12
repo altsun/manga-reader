@@ -39,11 +39,16 @@ async function createJson(data, name, parentId) {
   return (await res.json()).id;
 }
 
-const q = `name = 'index.json' and '${env.DRIVE_ROOT_FOLDER_ID}' in parents and trashed = false`;
-const { files } = await (await drive(`${DRIVE}/files?${new URLSearchParams({ q, fields: "files(id)" })}`)).json();
-if (files.length !== 1) throw new Error(`Tìm thấy ${files.length} file index.json, cần đúng 1`);
-const indexId = files[0].id;
-const index = await (await drive(`${DRIVE}/files/${indexId}?alt=media`)).json();
+async function findFiles(name, parentId) {
+  const q = `name = '${name}' and '${parentId}' in parents and trashed = false`;
+  return (await (await drive(`${DRIVE}/files?${new URLSearchParams({ q, fields: "files(id)" })}`)).json()).files;
+}
+
+const indexFiles = await findFiles("index.json", env.DRIVE_ROOT_FOLDER_ID);
+if (indexFiles.length !== 1) throw new Error(`Tìm thấy ${indexFiles.length} file index.json, cần đúng 1`);
+const indexId = indexFiles[0].id;
+const readIndex = async () => (await drive(`${DRIVE}/files/${indexId}?alt=media`)).json();
+const index = await readIndex();
 
 const todo = index.mangas.flatMap((manga) => manga.chapters.filter((c) => !c.pagesFileId).map((c) => ({ manga, c })));
 console.log(`${todo.length} chương cần chuyển`);
@@ -58,18 +63,28 @@ await Promise.all(
   Array.from({ length: 8 }, async () => {
     while (next < todo.length) {
       const { manga, c } = todo[next++];
-      c.pagesFileId = await createJson(c.pages, "pages.json", c.folderId);
-      c.pageCount = c.pages.length;
-      delete c.pages;
+      // Dùng lại pages.json của lần chạy trước (nếu có) thay vì tạo bản trùng.
+      const existing = await findFiles("pages.json", c.folderId);
+      c.pagesFileId = existing[0]?.id ?? (await createJson(c.pages, "pages.json", c.folderId));
       if (++done % 50 === 0) console.log(`  ${done}/${todo.length} (${manga.slug})`);
     }
   }),
 );
 
-index.updatedAt = new Date().toISOString();
+// Đọc lại index ngay trước khi ghi để không đè mất chương được thêm trong lúc script chạy.
+const migrated = new Map(todo.map(({ c }) => [c.folderId, c.pagesFileId]));
+const fresh = await readIndex();
+for (const c of fresh.mangas.flatMap((m) => m.chapters)) {
+  if (c.pagesFileId || !migrated.has(c.folderId)) continue;
+  c.pagesFileId = migrated.get(c.folderId);
+  c.pageCount = c.pages.length;
+  delete c.pages;
+}
+fresh.updatedAt = new Date().toISOString();
 await drive(`${UPLOAD}/files/${indexId}?uploadType=media`, {
   method: "PATCH",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(index, null, 2),
+  body: JSON.stringify(fresh, null, 2),
 });
-console.log(`Xong: ${done} chương, index.json còn ${JSON.stringify(index, null, 2).length} byte.`);
+const left = fresh.mangas.flatMap((m) => m.chapters).filter((c) => !c.pagesFileId).length;
+console.log(`Xong: ${done} chương, index.json còn ${JSON.stringify(fresh, null, 2).length} byte, ${left} chương chưa chuyển.`);
