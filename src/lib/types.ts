@@ -10,7 +10,9 @@ export type Chapter = {
   title: string;
   folderId: string;
   createdAt: string;
-  pages: Page[];
+  /** File pages.json (Page[]) trong thư mục chương — tách khỏi index để index.json luôn nhỏ. */
+  pagesFileId: string;
+  pageCount: number;
 };
 
 export type Manga = {

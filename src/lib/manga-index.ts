@@ -2,7 +2,7 @@ import "server-only";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { downloadText, findFileId, saveJson } from "./drive";
 import { env, isDriveConfigured } from "./env";
-import type { Chapter, Manga, MangaIndex } from "./types";
+import type { Chapter, Manga, MangaIndex, Page } from "./types";
 
 const INDEX_NAME = "index.json";
 const INDEX_TAG = "manga-index";
@@ -71,12 +71,22 @@ export async function getChapter(
   return { manga, chapter: manga.chapters[i], prev: manga.chapters[i - 1], next: manga.chapters[i + 1] };
 }
 
-/** Tập id ảnh hợp lệ — proxy ảnh chỉ phục vụ file có trong index. */
-export async function getKnownImageIds(): Promise<Set<string>> {
+/**
+ * Danh sách trang của một chương. pages.json không bao giờ bị sửa (upload lại chương = thư mục
+ * và file mới, id mới) nên cache vĩnh viễn theo id.
+ */
+export const getChapterPages = unstable_cache(
+  async (pagesFileId: string): Promise<Page[]> => JSON.parse(await downloadText(pagesFileId)) as Page[],
+  ["chapter-pages"],
+  { revalidate: false },
+);
+
+/** Thư mục chứa ảnh hợp lệ (thư mục truyện cho ảnh bìa, thư mục chương cho trang) — proxy ảnh chỉ phục vụ ảnh nằm trong đây. */
+export async function getKnownFolderIds(): Promise<Set<string>> {
   const ids = new Set<string>();
   for (const manga of (await getIndex()).mangas) {
-    if (manga.coverFileId) ids.add(manga.coverFileId);
-    for (const chapter of manga.chapters) for (const page of chapter.pages) ids.add(page.id);
+    ids.add(manga.folderId);
+    for (const chapter of manga.chapters) ids.add(chapter.folderId);
   }
   return ids;
 }

@@ -1,5 +1,5 @@
 import { guardAdminApi } from "@/lib/auth";
-import { createFolder, trashFile } from "@/lib/drive";
+import { createFolder, saveJson, trashFile } from "@/lib/drive";
 import { readIndexFresh, updateIndex } from "@/lib/manga-index";
 import { chapterSlug } from "@/lib/slug";
 import type { Chapter, Page } from "@/lib/types";
@@ -28,7 +28,7 @@ export async function POST(req: Request, ctx: Ctx) {
   return Response.json({ folderId, slug: chapterSlug(number) });
 }
 
-/** Bước 2: sau khi upload hết ảnh, ghi chapter vào index (thay thế bản cũ nếu có). */
+/** Bước 2: sau khi upload hết ảnh, lưu pages.json vào thư mục chương rồi ghi chapter vào index (thay thế bản cũ nếu có). */
 export async function PUT(req: Request, ctx: Ctx) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
@@ -37,6 +37,9 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (!body.folderId || !Array.isArray(body.pages) || body.pages.length === 0) {
     return Response.json({ error: "Thiếu folderId hoặc danh sách trang" }, { status: 400 });
   }
+
+  const pages = body.pages.map(({ id, w, h }) => ({ id, w, h }));
+  const pagesFileId = await saveJson(pages, { id: null, name: "pages.json", parentId: body.folderId });
 
   const chapter = await updateIndex(async (index) => {
     const manga = index.mangas.find((m) => m.slug === slug);
@@ -47,7 +50,8 @@ export async function PUT(req: Request, ctx: Ctx) {
       title: body.title?.trim() ?? "",
       folderId: body.folderId,
       createdAt: new Date().toISOString(),
-      pages: body.pages.map(({ id, w, h }) => ({ id, w, h })),
+      pagesFileId,
+      pageCount: pages.length,
     };
     const existing = manga.chapters.findIndex((c) => c.slug === created.slug);
     if (existing >= 0) {

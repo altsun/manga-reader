@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getChapter } from "@/lib/manga-index";
+import { getChapter, getChapterPages } from "@/lib/manga-index";
 import { chapterLabel, imageUrl } from "@/lib/slug";
 import { ChapterNav } from "./ChapterNav";
 import { ReaderEffects } from "./ReaderEffects";
@@ -25,6 +25,10 @@ export default async function ChapterPage({ params }: Props) {
   const data = await getChapter(slug, chapterSlug);
   if (!data) notFound();
   const { manga, chapter, prev, next } = data;
+  const [pages, nextPages] = await Promise.all([
+    getChapterPages(chapter.pagesFileId),
+    next ? getChapterPages(next.pagesFileId) : [],
+  ]);
 
   const nav = (
     <ChapterNav
@@ -41,7 +45,7 @@ export default async function ChapterPage({ params }: Props) {
       {nav}
       {/* Cuộn dọc liên tục: không khoảng cách giữa các trang, width/height giữ chỗ để không nhảy layout. */}
       <div className="mx-auto flex max-w-3xl flex-col">
-        {chapter.pages.map((page, i) => (
+        {pages.map((page, i) => (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             key={page.id}
@@ -62,7 +66,7 @@ export default async function ChapterPage({ params }: Props) {
         number={chapter.number}
         prevHref={prev && `/manga/${manga.slug}/${prev.slug}`}
         nextHref={next && `/manga/${manga.slug}/${next.slug}`}
-        preloadImages={next?.pages.slice(0, 3).map((p) => imageUrl(p.id)) ?? []}
+        preloadImages={nextPages.slice(0, 3).map((p) => imageUrl(p.id))}
       />
     </div>
   );

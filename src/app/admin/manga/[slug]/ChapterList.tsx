@@ -31,7 +31,7 @@ export function ChapterList({ mangaSlug, chapters }: { mangaSlug: string; chapte
       {chapters.toReversed().map((chapter) => (
         <li key={chapter.slug} className="flex items-center justify-between gap-3 px-4 py-2">
           <Link href={`/manga/${mangaSlug}/${chapter.slug}`} className="min-w-0 truncate hover:text-accent">
-            {chapterLabel(chapter)} <span className="text-sm text-muted">· {chapter.pages.length} trang</span>
+            {chapterLabel(chapter)} <span className="text-sm text-muted">· {chapter.pageCount} trang</span>
           </Link>
           <button
             onClick={() => remove(chapter)}

@@ -80,6 +80,11 @@ export async function trashFile(id: string): Promise<void> {
   });
 }
 
+export async function getFileMeta(id: string): Promise<{ mimeType: string; parents?: string[]; trashed: boolean }> {
+  const res = await driveFetch(`${DRIVE}/files/${id}?fields=mimeType,parents,trashed`);
+  return res.json();
+}
+
 export async function downloadText(id: string): Promise<string> {
   const res = await driveFetch(`${DRIVE}/files/${id}?alt=media`);
   return res.text();
