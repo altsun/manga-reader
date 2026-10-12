@@ -32,10 +32,17 @@ export async function getAccessToken(): Promise<string> {
 }
 
 async function driveFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  const token = await getAccessToken();
-  const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(url, { ...init, headers, cache: "no-store" });
+  const send = async () => {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${await getAccessToken()}`);
+    return fetch(url, { ...init, headers, cache: "no-store" });
+  };
+  let res = await send();
+  // Token cache có thể bị Google vô hiệu trước hạn (thu hồi quyền, cấp lại refresh token…) → lấy token mới, thử lại một lần.
+  if (res.status === 401) {
+    cachedToken = null;
+    res = await send();
+  }
   if (!res.ok) {
     throw new DriveError(res.status, `${init.method ?? "GET"} ${url}: ${await res.text()}`);
   }
