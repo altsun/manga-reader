@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, uploadChapter } from "@/lib/client/upload";
+import { api, CHAPTER_CONCURRENCY, runPool, uploadChapter } from "@/lib/client/upload";
 import type { SourceChapter, SourceManga } from "@/lib/crawlers/types";
 import { chapterLabel, chapterSlug } from "@/lib/slug";
 
@@ -123,9 +123,11 @@ export function CrawlChapters({
     setWorking(true);
     let ok = 0;
     let failed = 0;
-    for (const [i, { chapter }] of queue.entries()) {
-      if (stopRef.current) break;
-      setMessage({ tone: "info", text: `Chương ${i + 1}/${queue.length}: ${chapterLabel(chapter)}` });
+    const progress = () =>
+      setMessage({ tone: "info", text: `Đã xong ${ok + failed}/${queue.length} chương…` });
+    progress();
+    await runPool(queue, CHAPTER_CONCURRENCY, async ({ chapter }) => {
+      if (stopRef.current) return;
       const setStatus = (status: RowStatus) => setStatuses((s) => ({ ...s, [chapter.url]: status }));
       try {
         setStatus({ kind: "uploading", done: 0, total: 0 });
@@ -147,7 +149,8 @@ export function CrawlChapters({
         setStatus({ kind: "error", message: (err as Error).message });
         failed++;
       }
-    }
+      progress();
+    });
     setWorking(false);
     const stopped = stopRef.current ? " (đã dừng)" : "";
     setMessage(
@@ -272,7 +275,7 @@ export function CrawlChapters({
           </button>
           {working && (
             <button onClick={() => (stopRef.current = true)} className="btn-ghost">
-              Dừng sau chương này
+              Dừng sau các chương đang tải
             </button>
           )}
         </div>

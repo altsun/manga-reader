@@ -1,7 +1,10 @@
 import { processImage } from "./process-images";
 import type { Page } from "@/lib/types";
 
-const CONCURRENCY = 4;
+// Ảnh nhỏ (vài trăm KB) nên thời gian chủ yếu là độ trễ request → chạy nhiều luồng.
+const CONCURRENCY = 8;
+/** Số chương upload chồng nhau: đủ để lấp các slot trống ở cuối mỗi chương. */
+export const CHAPTER_CONCURRENCY = 2;
 
 /** Ảnh của một trang: file có sẵn, hoặc hàm tải ảnh về (crawl) — chỉ gọi khi tới lượt xử lý. */
 export type ImageSource = Blob | (() => Promise<Blob>);
@@ -55,6 +58,33 @@ export async function runPool<T, R>(items: T[], limit: number, worker: (item: T,
   return results;
 }
 
+/** Giới hạn số tác vụ chạy cùng lúc; tác vụ gọi trước được chạy trước. */
+function createLimiter(limit: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
+    else active++;
+    try {
+      return await task();
+    } finally {
+      // Nhường slot thẳng cho tác vụ đang chờ (không giảm active) để không bị tác vụ mới chen ngang.
+      const wake = waiting.shift();
+      if (wake) wake();
+      else active--;
+    }
+  };
+}
+
+/**
+ * Dùng chung cho mọi chương đang upload: khi upload nhiều chương cùng lúc, tổng số ảnh
+ * đẩy lên Drive vẫn không vượt CONCURRENCY. Ảnh của chương bắt đầu trước được ưu tiên,
+ * chương sau chỉ lấp các slot trống lúc chương trước sắp xong.
+ */
+const imageSlot = createLimiter(CONCURRENCY);
+/** Ghi index là đọc-sửa-ghi không khoá trên server → chỉ cho một chương ghi tại một thời điểm. */
+const indexWrite = createLimiter(1);
+
 /**
  * Upload một chương hoàn chỉnh: tạo thư mục trên Drive → nén & upload từng ảnh → ghi vào index.
  * `images` phải là danh sách ảnh đã lọc & sắp xếp theo thứ tự đọc (xem collectImageFiles).
@@ -73,24 +103,39 @@ export async function uploadChapter(opts: {
   });
 
   let done = 0;
+  let failed = false;
   onProgress?.(done, images.length);
 
   // Mỗi file có thể bị cắt thành nhiều trang (ảnh quá dài) → kết quả là mảng các trang.
-  const perFile = await runPool(images, CONCURRENCY, async (source, i) => {
-    const slices = await processImage(typeof source === "function" ? await source() : source);
-    const pages: Page[] = [];
-    for (const [j, slice] of slices.entries()) {
-      const name = String(i + 1).padStart(3, "0") + (slices.length > 1 ? `-${j + 1}` : "");
-      pages.push({ id: await uploadToDrive(slice.blob, folderId, name), w: slice.w, h: slice.h });
-    }
-    onProgress?.(++done, images.length);
-    return pages;
-  });
+  const perFile = await Promise.all(
+    images.map((source, i) =>
+      imageSlot(async () => {
+        // Chương đã hỏng thì nhả slot ngay cho chương khác thay vì upload nốt các ảnh còn lại.
+        if (failed) return [];
+        try {
+          const slices = await processImage(typeof source === "function" ? await source() : source);
+          const pages: Page[] = await Promise.all(
+            slices.map(async (slice, j) => {
+              const name = String(i + 1).padStart(3, "0") + (slices.length > 1 ? `-${j + 1}` : "");
+              return { id: await uploadToDrive(slice.blob, folderId, name), w: slice.w, h: slice.h };
+            }),
+          );
+          onProgress?.(++done, images.length);
+          return pages;
+        } catch (err) {
+          failed = true;
+          throw err;
+        }
+      }),
+    ),
+  );
 
   const pages = perFile.flat();
-  await api(`/api/admin/manga/${mangaSlug}/chapters`, {
-    method: "PUT",
-    body: { number, title, folderId, pages },
-  });
+  await indexWrite(() =>
+    api(`/api/admin/manga/${mangaSlug}/chapters`, {
+      method: "PUT",
+      body: { number, title, folderId, pages },
+    }),
+  );
   return { pageCount: pages.length };
 }

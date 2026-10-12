@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { collectImageFiles, isUploadable } from "@/lib/client/process-images";
-import { uploadChapter } from "@/lib/client/upload";
+import { CHAPTER_CONCURRENCY, runPool, uploadChapter } from "@/lib/client/upload";
 import { chapterLabel, chapterSlug, parseChapterName } from "@/lib/slug";
 
 /** File kèm đường dẫn tính từ thư mục cha (phần tử đầu tiên là tên thư mục chương). */
@@ -135,10 +135,11 @@ export function UploadFolder({ mangaSlug, existingNumbers }: { mangaSlug: string
     setWorking(true);
     let ok = 0;
     let failed = 0;
-    for (const [i, group] of queue.entries()) {
-      if (stopRef.current) break;
-      const label = chapterLabel({ number: group.number!, title: group.title });
-      setMessage({ tone: "info", text: `Chương ${i + 1}/${queue.length}: ${label}` });
+    const progress = () =>
+      setMessage({ tone: "info", text: `Đã xong ${ok + failed}/${queue.length} chương…` });
+    progress();
+    await runPool(queue, CHAPTER_CONCURRENCY, async (group) => {
+      if (stopRef.current) return;
       const setStatus = (status: RowStatus) => setStatuses((s) => ({ ...s, [group.name]: status }));
       try {
         setStatus({ kind: "uploading", done: 0, total: 0 });
@@ -158,7 +159,8 @@ export function UploadFolder({ mangaSlug, existingNumbers }: { mangaSlug: string
         setStatus({ kind: "error", message: (err as Error).message });
         failed++;
       }
-    }
+      progress();
+    });
     setWorking(false);
     const stopped = stopRef.current ? " (đã dừng)" : "";
     setMessage(
@@ -261,7 +263,7 @@ export function UploadFolder({ mangaSlug, existingNumbers }: { mangaSlug: string
         </button>
         {working && (
           <button onClick={() => (stopRef.current = true)} className="btn-ghost">
-            Dừng sau chương này
+            Dừng sau các chương đang upload
           </button>
         )}
         {!working && skipped > 0 && <span className="self-center text-sm text-muted">Bỏ qua {skipped} chương</span>}
