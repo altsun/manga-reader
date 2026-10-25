@@ -66,9 +66,46 @@ function makeCanvas(w: number, h: number) {
   return canvas;
 }
 
+/** Vẽ ảnh bằng thẻ <img>: trình duyệt vẫn hiển thị được phần đã có của file bị cắt cụt. */
+async function decodeWithImgTag(file: Blob): Promise<ImageBitmap> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error("Không đọc được ảnh"));
+      img.src = url;
+    });
+    const canvas = makeCanvas(img.naturalWidth, img.naturalHeight);
+    (canvas.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D).drawImage(img, 0, 0);
+    return await createImageBitmap(canvas);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * createImageBitmap từ chối ảnh không trọn vẹn, nhưng web nguồn đôi khi có JPEG bị cắt cụt (thiếu marker
+ * kết thúc FFD9). Khi đó thêm FFD9 để bộ giải mã vẽ phần dữ liệu đang có (JPEG progressive thì phần cuối
+ * chỉ bị mờ), không được nữa thì vẽ qua thẻ <img> — giống cách web nguồn đang hiển thị.
+ */
+async function decode(file: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file);
+  } catch (err) {
+    try {
+      return await createImageBitmap(new Blob([file, new Uint8Array([0xff, 0xd9])], { type: file.type }));
+    } catch {}
+    try {
+      return await decodeWithImgTag(file);
+    } catch {}
+    throw err;
+  }
+}
+
 /** Resize về tối đa 1600px chiều ngang, chuyển WebP, cắt ảnh quá dài. Một file có thể thành nhiều trang. */
 export async function processImage(file: Blob): Promise<Omit<ProcessedPage, "name">[]> {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decode(file);
   try {
     const scale = Math.min(1, MAX_WIDTH / bitmap.width);
     const w = Math.round(bitmap.width * scale);
