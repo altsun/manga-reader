@@ -6,6 +6,7 @@ export type SourceChapter = {
 };
 
 export type SourceManga = {
+  language?: "en" | "vi";
   /** Link trang truyện đã chuẩn hoá. */
   url: string;
   title: string;
@@ -23,3 +24,13 @@ export type Crawler = {
   /** URL ảnh của chương, theo thứ tự đọc. */
   parseChapter(html: string, url: URL): string[];
 };
+
+/** Nguồn có API công khai, không cần đọc HTML. */
+export type ApiCrawler = {
+  name: string;
+  matches(url: URL): boolean;
+  fetchManga(url: URL, fetchSource: SourceFetcher, language?: string): Promise<SourceManga>;
+  fetchChapterImages(url: URL, fetchSource: SourceFetcher): Promise<string[]>;
+};
+
+export type SourceFetcher = (url: URL) => Promise<Response>;

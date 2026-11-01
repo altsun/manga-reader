@@ -4,6 +4,7 @@ import { getChapter, getChapterPages } from "@/lib/manga-index";
 import { chapterLabel, imageUrl } from "@/lib/slug";
 import { ChapterNav } from "./ChapterNav";
 import { ReaderEffects } from "./ReaderEffects";
+import { chapterLanguage, languageChapters, LANGUAGE_LABELS } from "@/lib/languages";
 
 export const revalidate = 3600;
 
@@ -17,7 +18,7 @@ type Props = PageProps<"/manga/[slug]/[chapter]">;
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, chapter } = await params;
   const data = await getChapter(slug, chapter);
-  return { title: data ? `${data.manga.title} — ${chapterLabel(data.chapter)}` : "Không tìm thấy" };
+  return { title: data ? `${data.manga.title} — ${chapterLabel(data.chapter)} (${LANGUAGE_LABELS[chapterLanguage(data.chapter)]})` : "Không tìm thấy" };
 }
 
 export default async function ChapterPage({ params }: Props) {
@@ -25,6 +26,7 @@ export default async function ChapterPage({ params }: Props) {
   const data = await getChapter(slug, chapterSlug);
   if (!data) notFound();
   const { manga, chapter, prev, next } = data;
+  const language = chapterLanguage(chapter);
   const [pages, nextPages] = await Promise.all([
     getChapterPages(chapter.pagesFileId),
     next ? getChapterPages(next.pagesFileId) : [],
@@ -34,7 +36,9 @@ export default async function ChapterPage({ params }: Props) {
     <ChapterNav
       manga={{ slug: manga.slug, title: manga.title }}
       current={chapter.slug}
-      chapters={manga.chapters.map((c) => ({ slug: c.slug, label: chapterLabel(c) }))}
+      language={language}
+      translations={manga.chapters.filter((c) => c.number === chapter.number).map((c) => ({ slug: c.slug, label: LANGUAGE_LABELS[chapterLanguage(c)] }))}
+      chapters={languageChapters(manga.chapters, language).map((c) => ({ slug: c.slug, label: chapterLabel(c) }))}
       prev={prev?.slug}
       next={next?.slug}
     />
@@ -64,6 +68,7 @@ export default async function ChapterPage({ params }: Props) {
         manga={manga.slug}
         chapter={chapter.slug}
         number={chapter.number}
+        language={language}
         prevHref={prev && `/manga/${manga.slug}/${prev.slug}`}
         nextHref={next && `/manga/${manga.slug}/${next.slug}`}
         preloadImages={nextPages.slice(0, 3).map((p) => imageUrl(p.id))}

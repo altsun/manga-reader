@@ -1,6 +1,7 @@
 import { guardAdminApi } from "@/lib/auth";
 import { trashFile } from "@/lib/drive";
 import { updateIndex } from "@/lib/manga-index";
+import { isChapterLanguage } from "@/lib/languages";
 
 type Ctx = RouteContext<"/api/admin/manga/[slug]">;
 
@@ -15,7 +16,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
     genres?: string[];
     coverFileId?: string;
     sourceUrl?: string;
+    sourceLanguage?: unknown;
   };
+  if (body.sourceLanguage !== undefined && !isChapterLanguage(body.sourceLanguage)) {
+    return Response.json({ error: "Ngôn ngữ nguồn không hợp lệ" }, { status: 400 });
+  }
 
   const result = await updateIndex(async (index) => {
     const manga = index.mangas.find((m) => m.slug === slug);
@@ -29,9 +34,14 @@ export async function PATCH(req: Request, ctx: Ctx) {
       }
       manga.coverFileId = body.coverFileId;
     }
-    if (body.sourceUrl !== undefined) manga.sourceUrl = body.sourceUrl.trim() || undefined;
+    if (body.sourceUrl !== undefined) {
+      manga.sourceUrl = body.sourceUrl.trim() || undefined;
+      if (isChapterLanguage(body.sourceLanguage)) {
+        manga.sourceUrls = { ...manga.sourceUrls, [body.sourceLanguage]: manga.sourceUrl };
+      }
+    }
     // Chỉ lưu link nguồn thì không tính là cập nhật truyện (index sắp theo updatedAt).
-    if (Object.keys(body).some((key) => key !== "sourceUrl")) manga.updatedAt = new Date().toISOString();
+    if (Object.keys(body).some((key) => key !== "sourceUrl" && key !== "sourceLanguage")) manga.updatedAt = new Date().toISOString();
     return manga;
   });
   if (!result) return Response.json({ error: "Không tìm thấy truyện" }, { status: 404 });

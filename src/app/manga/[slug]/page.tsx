@@ -5,6 +5,7 @@ import { ContinueReading } from "@/components/ContinueReading";
 import { Cover } from "@/components/Cover";
 import { getManga } from "@/lib/manga-index";
 import { chapterLabel } from "@/lib/slug";
+import { availableLanguages, languageChapters, selectedLanguage, LANGUAGE_LABELS } from "@/lib/languages";
 
 export const revalidate = 3600;
 
@@ -18,9 +19,11 @@ export async function generateMetadata({ params }: PageProps<"/manga/[slug]">): 
   return { title: manga?.title ?? "Không tìm thấy" };
 }
 
-export default async function MangaPage({ params }: PageProps<"/manga/[slug]">) {
+export default async function MangaPage({ params, searchParams }: PageProps<"/manga/[slug]">) {
   const manga = await getManga((await params).slug);
   if (!manga) notFound();
+  const language = selectedLanguage(manga.chapters, (await searchParams).lang);
+  const chapters = languageChapters(manga.chapters, language);
 
   const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
 
@@ -41,14 +44,22 @@ export default async function MangaPage({ params }: PageProps<"/manga/[slug]">) 
           )}
           {manga.description && <p className="whitespace-pre-line text-muted">{manga.description}</p>}
           <div className="mt-2">
-            <ContinueReading manga={manga.slug} first={manga.chapters[0]} />
+            <ContinueReading key={language} manga={manga.slug} language={language} chapters={chapters} />
           </div>
         </div>
       </div>
 
-      <h2 className="mb-3 mt-10 text-lg font-semibold">Danh sách chương ({manga.chapters.length})</h2>
+      <div className="mb-3 mt-10 flex flex-wrap gap-2" aria-label="Ngôn ngữ truyện">
+        {availableLanguages(manga.chapters).map((l) => (
+          <Link key={l} href={`/manga/${manga.slug}?lang=${l}`} aria-current={l === language ? "page" : undefined}
+            className={l === language ? "btn-primary" : "btn-ghost"}>
+            {LANGUAGE_LABELS[l]} ({languageChapters(manga.chapters, l).length})
+          </Link>
+        ))}
+      </div>
+      <h2 className="mb-3 text-lg font-semibold">{LANGUAGE_LABELS[language]} · Danh sách chương ({chapters.length})</h2>
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-        {manga.chapters.toReversed().map((chapter) => (
+        {chapters.toReversed().map((chapter) => (
           <li key={chapter.slug}>
             <Link
               href={`/manga/${manga.slug}/${chapter.slug}`}
@@ -59,7 +70,7 @@ export default async function MangaPage({ params }: PageProps<"/manga/[slug]">) 
             </Link>
           </li>
         ))}
-        {manga.chapters.length === 0 && <li className="px-4 py-6 text-center text-muted">Chưa có chương nào.</li>}
+        {chapters.length === 0 && <li className="px-4 py-6 text-center text-muted">Chưa có chương cho ngôn ngữ này.</li>}
       </ul>
     </div>
   );

@@ -6,7 +6,8 @@ export async function GET(req: Request) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
   try {
-    return Response.json(await fetchManga(new URL(req.url).searchParams.get("url") ?? ""));
+    const params = new URL(req.url).searchParams;
+    return Response.json(await fetchManga(params.get("url") ?? "", params.get("language") ?? undefined));
   } catch (err) {
     return crawlErrorResponse(err);
   }

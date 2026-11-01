@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:crawlers": "node --test tests/mangadex.test.mjs",
+    "test": "node --test tests/mangadex.test.mjs tests/languages.test.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.3",

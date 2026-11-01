@@ -18,6 +18,31 @@ Web đọc manga cá nhân: Next.js trên Vercel, ảnh lưu trên Google Drive.
 - Đọc: ảnh đi qua `/api/image/[id]`, được CDN của Vercel cache vĩnh viễn.
 - Xoá truyện/chương chỉ chuyển thư mục vào thùng rác Drive (khôi phục được trong 30 ngày).
 
+## Crawl MangaDex
+
+Trong trang quản trị của truyện, dán link `https://mangadex.org/title/<uuid>/...`
+vào mục **Crawl từ web khác**, chọn **Tiếng Anh** (mặc định) hoặc **Tiếng Việt**,
+lấy danh sách rồi chọn chương để tải. Lựa chọn được nhớ trong link nguồn cho lần sau.
+Nguồn MangaDex dùng API công khai, lọc theo ngôn ngữ đã chọn (`en` hoặc `vi`),
+đọc đủ các trang danh sách và không cần đăng nhập MangaDex. Các chương dẫn sang
+website khác, không còn ảnh hoặc không có số chương sẽ không được liệt kê.
+Nếu có nhiều bản dịch cùng số chương, giao diện hiện tại chỉ cho chọn bản đầu tiên
+(ưu tiên bản có ngày đăng mới hơn). Lỗi giới hạn tốc độ sẽ được báo để thử lại sau.
+Không phải truyện nào cũng có bản tiếng Việt.
+
+## Nhiều ngôn ngữ trong cùng truyện
+
+- Upload một chương hoặc cả thư mục: chọn **Tiếng Việt** hoặc **Tiếng Anh** trước khi tải.
+- Mỗi cặp **số chương + ngôn ngữ** được lưu riêng. Tải lại chỉ thay thế đúng bản ngôn ngữ đó.
+- Trang truyện cho chọn ngôn ngữ. Trong trang đọc có thể đổi bản dịch của cùng chương;
+  chương trước/sau và tiến độ đọc được tách theo ngôn ngữ.
+- Link nguồn crawl được nhớ riêng cho mỗi ngôn ngữ.
+- Chương cũ giữ nguyên ảnh và URL, hiển thị **Chưa xác định**. Trong trang quản trị,
+  gán ngôn ngữ từng chương hoặc gán tất cả chương chưa xác định cùng lúc. Nếu trùng
+  số chương ở ngôn ngữ đích, ứng dụng từ chối thay đổi để tránh ghi đè.
+
+Kiểm tra: `pnpm test`, `pnpm exec tsc --noEmit`, `pnpm lint`.
+
 ## Deploy lên Vercel
 
 1. Push repo lên GitHub, import vào Vercel.

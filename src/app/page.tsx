@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Cover } from "@/components/Cover";
 import { isDriveConfigured } from "@/lib/env";
 import { getIndex } from "@/lib/manga-index";
+import { availableLanguages, LANGUAGE_LABELS } from "@/lib/languages";
 
 export const revalidate = 3600;
 
@@ -41,6 +42,7 @@ export default async function Home() {
                   <p className="text-sm text-muted">
                     {latest ? `Chương ${latest.number}` : "Chưa có chương"}
                   </p>
+                  <p className="text-xs text-muted">{availableLanguages(manga.chapters).map((l) => LANGUAGE_LABELS[l]).join(" · ")}</p>
                 </Link>
               </li>
             );

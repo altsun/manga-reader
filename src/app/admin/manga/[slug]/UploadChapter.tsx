@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { filesFromPaste, readClipboardImages } from "@/lib/client/clipboard";
 import { collectImageFiles } from "@/lib/client/process-images";
 import { uploadChapter } from "@/lib/client/upload";
-import { chapterSlug } from "@/lib/slug";
+import { LanguageSelect } from "@/components/LanguageSelect";
+import type { ChapterLanguage } from "@/lib/types";
 import { FilePreview } from "./FilePreview";
 
 type State =
@@ -17,6 +18,7 @@ type State =
 
 export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: string; suggestedNumber: number }) {
   const router = useRouter();
+  const [language, setLanguage] = useState<ChapterLanguage>("vi");
   const [number, setNumber] = useState(String(suggestedNumber));
   const [title, setTitle] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -65,8 +67,9 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
       const images = await collectImageFiles(files);
       if (images.length === 0) throw new Error("Không tìm thấy ảnh nào (hỗ trợ jpg, png, webp, gif, avif, zip).");
 
-      const { pageCount } = await uploadChapter({
+      const { pageCount, slug } = await uploadChapter({
         mangaSlug,
+        language,
         number: chapterNumber,
         title,
         images,
@@ -76,7 +79,7 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
       setState({
         phase: "done",
         message: `Đã upload chương ${chapterNumber} (${pageCount} trang) ✓`,
-        href: `/manga/${mangaSlug}/${chapterSlug(chapterNumber)}`,
+        href: `/manga/${mangaSlug}/${slug}`,
       });
       clearFiles();
       setTitle("");
@@ -97,6 +100,7 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
+      <LanguageSelect value={language} onChange={setLanguage} disabled={working} />
       <div className="flex flex-col gap-2 sm:flex-row">
         <input
           type="number"

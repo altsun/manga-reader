@@ -3,6 +3,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { downloadText, findFileId, saveJson } from "./drive";
 import { env, isDriveConfigured } from "./env";
 import type { Chapter, Manga, MangaIndex, Page } from "./types";
+import { chapterLanguage, languageChapters } from "./languages";
 
 const INDEX_NAME = "index.json";
 const INDEX_TAG = "manga-index";
@@ -52,8 +53,8 @@ export const getIndex = unstable_cache(
     if (!isDriveConfigured()) return emptyIndex();
     return readIndexFresh();
   },
-  // Đổi "v2" khi đổi cấu trúc index để không đọc nhầm bản cache cũ (Data Cache giữ qua các lần deploy).
-  [INDEX_TAG, "v2"],
+  // Đổi khoá khi đổi cấu trúc index để không đọc nhầm bản cache cũ (Data Cache giữ qua các lần deploy).
+  [INDEX_TAG, "v3"],
   { tags: [INDEX_TAG], revalidate: 3600 },
 );
 
@@ -67,9 +68,12 @@ export async function getChapter(
 ): Promise<{ manga: Manga; chapter: Chapter; prev?: Chapter; next?: Chapter } | undefined> {
   const manga = await getManga(mangaSlug);
   if (!manga) return undefined;
-  const i = manga.chapters.findIndex((c) => c.slug === chapterSlug);
+  const chapter = manga.chapters.find((c) => c.slug === chapterSlug);
+  if (!chapter) return undefined;
+  const chapters = languageChapters(manga.chapters, chapterLanguage(chapter));
+  const i = chapters.findIndex((c) => c.slug === chapterSlug);
   if (i < 0) return undefined;
-  return { manga, chapter: manga.chapters[i], prev: manga.chapters[i - 1], next: manga.chapters[i + 1] };
+  return { manga, chapter, prev: chapters[i - 1], next: chapters[i + 1] };
 }
 
 /**

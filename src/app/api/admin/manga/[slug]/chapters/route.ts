@@ -3,8 +3,30 @@ import { createFolder, saveJson, trashFile } from "@/lib/drive";
 import { readIndexFresh, updateIndex } from "@/lib/manga-index";
 import { chapterSlug } from "@/lib/slug";
 import type { Chapter, Page } from "@/lib/types";
+import { chapterLanguage, isChapterLanguage, variantIndex, variantSlug } from "@/lib/languages";
 
 type Ctx = RouteContext<"/api/admin/manga/[slug]/chapters">;
+
+/** Gán ngôn ngữ cho toàn bộ chương cũ, giữ nguyên thư mục và URL. */
+export async function PATCH(req: Request, ctx: Ctx) {
+  const denied = await guardAdminApi(req);
+  if (denied) return denied;
+  const { slug } = await ctx.params;
+  const { language } = await req.json();
+  if (language !== "en" && language !== "vi") return Response.json({ error: "Chọn tiếng Anh hoặc tiếng Việt" }, { status: 400 });
+  const result = await updateIndex((index) => {
+    const manga = index.mangas.find((m) => m.slug === slug);
+    if (!manga) return "missing";
+    const legacy = manga.chapters.filter((c) => chapterLanguage(c) === "und");
+    if (legacy.some((c) => variantIndex(manga.chapters, c.number, language) >= 0)) return "conflict";
+    for (const chapter of legacy) chapter.language = language;
+    manga.updatedAt = new Date().toISOString();
+    return "ok";
+  });
+  if (result === "missing") return Response.json({ error: "Không tìm thấy truyện" }, { status: 404 });
+  if (result === "conflict") return Response.json({ error: "Có chương trùng số ở ngôn ngữ đích. Hãy gán từng chương; chưa thay đổi dữ liệu." }, { status: 409 });
+  return Response.json({ ok: true });
+}
 
 /**
  * Bước 1 của upload chapter: tạo thư mục mới trên Drive (chưa ghi vào index).
@@ -15,7 +37,8 @@ export async function POST(req: Request, ctx: Ctx) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const { number } = (await req.json()) as { number: number };
+  const { number, language = "und" } = (await req.json()) as { number: number; language?: unknown };
+  if (!isChapterLanguage(language)) return Response.json({ error: "Ngôn ngữ không hợp lệ" }, { status: 400 });
   if (!Number.isFinite(number) || number < 0) {
     return Response.json({ error: "Số chương không hợp lệ" }, { status: 400 });
   }
@@ -23,9 +46,9 @@ export async function POST(req: Request, ctx: Ctx) {
   const manga = (await readIndexFresh()).mangas.find((m) => m.slug === slug);
   if (!manga) return Response.json({ error: "Không tìm thấy truyện" }, { status: 404 });
 
-  const name = `${chapterSlug(number)}_${Date.now()}`;
+  const name = `${chapterSlug(number)}_${language}_${Date.now()}`;
   const folderId = await createFolder(name, manga.folderId);
-  return Response.json({ folderId, slug: chapterSlug(number) });
+  return Response.json({ folderId, slug: variantSlug(manga.chapters, number, language) });
 }
 
 /** Bước 2: sau khi upload hết ảnh, lưu pages.json vào thư mục chương rồi ghi chapter vào index (thay thế bản cũ nếu có). */
@@ -33,7 +56,11 @@ export async function PUT(req: Request, ctx: Ctx) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const body = (await req.json()) as { number: number; title?: string; folderId: string; pages: Page[] };
+  const body = (await req.json()) as { number: number; language?: unknown; title?: string; folderId: string; pages: Page[] };
+  const language = body.language === undefined ? "und" : body.language;
+  if (!isChapterLanguage(language) || !Number.isFinite(body.number) || body.number < 0) {
+    return Response.json({ error: "Ngôn ngữ hoặc số chương không hợp lệ" }, { status: 400 });
+  }
   if (!body.folderId || !Array.isArray(body.pages) || body.pages.length === 0) {
     return Response.json({ error: "Thiếu folderId hoặc danh sách trang" }, { status: 400 });
   }
@@ -45,7 +72,8 @@ export async function PUT(req: Request, ctx: Ctx) {
     const manga = index.mangas.find((m) => m.slug === slug);
     if (!manga) return null;
     const created: Chapter = {
-      slug: chapterSlug(body.number),
+      slug: variantSlug(manga.chapters, body.number, language),
+      language,
       number: body.number,
       title: body.title?.trim() ?? "",
       folderId: body.folderId,
@@ -53,7 +81,7 @@ export async function PUT(req: Request, ctx: Ctx) {
       pagesFileId,
       pageCount: pages.length,
     };
-    const existing = manga.chapters.findIndex((c) => c.slug === created.slug);
+    const existing = variantIndex(manga.chapters, created.number, language);
     if (existing >= 0) {
       const old = manga.chapters[existing];
       if (old.folderId !== created.folderId) await trashFile(old.folderId).catch(() => {});

@@ -1,5 +1,5 @@
 import { processImage } from "./process-images";
-import type { Page } from "@/lib/types";
+import type { Chapter, ChapterLanguage, Page } from "@/lib/types";
 
 // Ảnh nhỏ (vài trăm KB) nên thời gian chủ yếu là độ trễ request → chạy nhiều luồng.
 const CONCURRENCY = 8;
@@ -91,15 +91,16 @@ const indexWrite = createLimiter(1);
  */
 export async function uploadChapter(opts: {
   mangaSlug: string;
+  language: ChapterLanguage;
   number: number;
   title: string;
   images: ImageSource[];
   onProgress?: (done: number, total: number) => void;
-}): Promise<{ pageCount: number }> {
-  const { mangaSlug, number, title, images, onProgress } = opts;
+}): Promise<{ pageCount: number; slug: string }> {
+  const { mangaSlug, language, number, title, images, onProgress } = opts;
   const { folderId } = await api<{ folderId: string }>(`/api/admin/manga/${mangaSlug}/chapters`, {
     method: "POST",
-    body: { number },
+    body: { number, language },
   });
 
   let done = 0;
@@ -131,11 +132,11 @@ export async function uploadChapter(opts: {
   );
 
   const pages = perFile.flat();
-  await indexWrite(() =>
-    api(`/api/admin/manga/${mangaSlug}/chapters`, {
+  const { chapter } = await indexWrite(() =>
+    api<{ chapter: Chapter }>(`/api/admin/manga/${mangaSlug}/chapters`, {
       method: "PUT",
-      body: { number, title, folderId, pages },
+      body: { number, language, title, folderId, pages },
     }),
   );
-  return { pageCount: pages.length };
+  return { pageCount: pages.length, slug: chapter.slug };
 }

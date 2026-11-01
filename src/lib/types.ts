@@ -4,7 +4,11 @@ export type Page = {
   h: number;
 };
 
+export type ChapterLanguage = "vi" | "en" | "und";
+
 export type Chapter = {
+  /** Thiếu trường này ở dữ liệu cũ nghĩa là chưa xác định, không tự đoán ngôn ngữ. */
+  language?: ChapterLanguage;
   slug: string;
   number: number;
   title: string;
@@ -24,6 +28,7 @@ export type Manga = {
   folderId: string;
   /** Link trang truyện ở web nguồn, nhớ lại cho lần crawl sau. */
   sourceUrl?: string;
+  sourceUrls?: Partial<Record<ChapterLanguage, string>>;
   createdAt: string;
   updatedAt: string;
   chapters: Chapter[];

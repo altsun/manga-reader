@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { collectImageFiles, isUploadable } from "@/lib/client/process-images";
 import { CHAPTER_CONCURRENCY, runPool, uploadChapter } from "@/lib/client/upload";
 import { chapterLabel, chapterSlug, parseChapterName } from "@/lib/slug";
+import { LanguageSelect } from "@/components/LanguageSelect";
+import { languageChapters } from "@/lib/languages";
+import type { Chapter, ChapterLanguage } from "@/lib/types";
 
 /** File kèm đường dẫn tính từ thư mục cha (phần tử đầu tiên là tên thư mục chương). */
 type Entry = { path: string[]; file: File };
@@ -61,8 +64,9 @@ async function readEntry(entry: FileSystemEntry, parent: string[]): Promise<Entr
   return (await Promise.all(children.map((child) => readEntry(child, path)))).flat();
 }
 
-export function UploadFolder({ mangaSlug, existingNumbers }: { mangaSlug: string; existingNumbers: number[] }) {
+export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapters: Chapter[] }) {
   const router = useRouter();
+  const [language, setLanguage] = useState<ChapterLanguage>("vi");
   const [groups, setGroups] = useState<Group[]>([]);
   const [statuses, setStatuses] = useState<Record<string, RowStatus>>({});
   const [overwrite, setOverwrite] = useState(false);
@@ -71,7 +75,7 @@ export function UploadFolder({ mangaSlug, existingNumbers }: { mangaSlug: string
   const [message, setMessage] = useState<{ tone: "info" | "ok" | "error"; text: string } | null>(null);
   const stopRef = useRef(false);
 
-  const existing = new Set(existingNumbers.map(chapterSlug));
+  const existing = new Set(languageChapters(chapters, language).map((c) => chapterSlug(c.number)));
   const seen = new Set<string>();
   const rows = groups.map((group) => {
     const slug = group.number === null ? null : chapterSlug(group.number);
@@ -147,6 +151,7 @@ export function UploadFolder({ mangaSlug, existingNumbers }: { mangaSlug: string
         if (images.length === 0) throw new Error("Không có ảnh");
         const { pageCount } = await uploadChapter({
           mangaSlug,
+          language,
           number: group.number!,
           title: group.title,
           images,
@@ -176,6 +181,12 @@ export function UploadFolder({ mangaSlug, existingNumbers }: { mangaSlug: string
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
+      <LanguageSelect value={language} disabled={working} onChange={(next) => {
+        setLanguage(next);
+        setStatuses({});
+        setOverwrite(false);
+        setMessage(null);
+      }} />
       <label
         onDragOver={(e) => {
           e.preventDefault();

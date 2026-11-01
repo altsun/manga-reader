@@ -3,23 +3,25 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { saveProgress } from "@/lib/client/progress";
+import type { ChapterLanguage } from "@/lib/types";
 
 type Props = {
   manga: string;
   chapter: string;
   number: number;
+  language: ChapterLanguage;
   prevHref?: string;
   nextHref?: string;
   preloadImages: string[];
 };
 
 /** Lưu tiến độ đọc, phím tắt ←/→ chuyển chương, tải trước vài trang đầu của chương sau. */
-export function ReaderEffects({ manga, chapter, number, prevHref, nextHref, preloadImages }: Props) {
+export function ReaderEffects({ manga, chapter, number, language, prevHref, nextHref, preloadImages }: Props) {
   const router = useRouter();
 
   useEffect(() => {
-    saveProgress(manga, chapter, number);
-  }, [manga, chapter, number]);
+    saveProgress(manga, chapter, number, language);
+  }, [manga, chapter, number, language]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

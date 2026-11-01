@@ -40,7 +40,7 @@ export default async function AdminMangaPage({ params }: PageProps<"/admin/manga
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">Upload nhiều chương từ thư mục</h2>
-        <UploadFolder mangaSlug={manga.slug} existingNumbers={manga.chapters.map((c) => c.number)} />
+        <UploadFolder mangaSlug={manga.slug} chapters={manga.chapters} />
       </section>
 
       <section>
@@ -48,7 +48,8 @@ export default async function AdminMangaPage({ params }: PageProps<"/admin/manga
         <CrawlChapters
           mangaSlug={manga.slug}
           sourceUrl={manga.sourceUrl}
-          existingNumbers={manga.chapters.map((c) => c.number)}
+          sourceUrls={manga.sourceUrls}
+          chapters={manga.chapters}
           supportedSites={SUPPORTED_SITES}
         />
       </section>

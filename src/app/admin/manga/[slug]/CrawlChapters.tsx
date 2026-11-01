@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, CHAPTER_CONCURRENCY, runPool, uploadChapter } from "@/lib/client/upload";
 import type { SourceChapter, SourceManga } from "@/lib/crawlers/types";
 import { chapterLabel, chapterSlug } from "@/lib/slug";
+import { languageChapters } from "@/lib/languages";
+import type { Chapter, ChapterLanguage } from "@/lib/types";
 
 type RowStatus =
   | { kind: "uploading"; done: number; total: number }
@@ -12,6 +14,15 @@ type RowStatus =
   | { kind: "error"; message: string };
 
 type Row = { chapter: SourceChapter; exists: boolean; duplicate: boolean };
+
+function mangaDexUrl(raw: string): URL | null {
+  try {
+    const parsed = new URL(raw);
+    return ["mangadex.org", "www.mangadex.org"].includes(parsed.hostname) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 function buildRows(chapters: SourceChapter[], existingNumbers: number[]): Row[] {
   const existing = new Set(existingNumbers.map(chapterSlug));
@@ -45,16 +56,21 @@ async function download(url: string): Promise<Blob> {
 export function CrawlChapters({
   mangaSlug,
   sourceUrl,
-  existingNumbers,
+  sourceUrls,
+  chapters,
   supportedSites,
 }: {
   mangaSlug: string;
   sourceUrl?: string;
-  existingNumbers: number[];
+  sourceUrls?: Partial<Record<ChapterLanguage, string>>;
+  chapters: Chapter[];
   supportedSites: string[];
 }) {
   const router = useRouter();
   const [url, setUrl] = useState(sourceUrl ?? "");
+  const [language, setLanguage] = useState(() =>
+    mangaDexUrl(sourceUrl ?? "")?.searchParams.get("language") === "vi" ? "vi" : "en",
+  );
   const [source, setSource] = useState<SourceManga | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<Record<string, RowStatus>>({});
@@ -64,6 +80,17 @@ export function CrawlChapters({
   const stopRef = useRef(false);
   const savedUrlRef = useRef(sourceUrl);
   const lastClickRef = useRef<number | null>(null);
+  const isMangaDex = mangaDexUrl(url) !== null;
+  const targetLanguage = source?.language ?? (isMangaDex && language === "en" ? "en" : "vi");
+  const existingNumbers = languageChapters(chapters, targetLanguage).map((c) => c.number);
+
+  function clearSource() {
+    setSource(null);
+    setSelected(new Set());
+    setStatuses({});
+    setMessage(null);
+    lastClickRef.current = null;
+  }
 
   const rows = buildRows(source?.chapters ?? [], existingNumbers);
   const queue = rows.filter((r) => selected.has(r.chapter.url) && statuses[r.chapter.url]?.kind !== "done");
@@ -78,11 +105,16 @@ export function CrawlChapters({
 
   async function loadList(e: React.FormEvent) {
     e.preventDefault();
+    clearSource();
     setLoading(true);
     setMessage({ tone: "info", text: "Đang đọc trang nguồn…" });
     try {
-      const data = await api<SourceManga>(`/api/admin/crawl/manga?${new URLSearchParams({ url })}`, { method: "GET" });
-      const fresh = buildRows(data.chapters, existingNumbers).filter((r) => !r.exists && !r.duplicate);
+      const params = new URLSearchParams({ url });
+      if (isMangaDex) params.set("language", language);
+      const data = await api<SourceManga>(`/api/admin/crawl/manga?${params}`, { method: "GET" });
+      const loadedLanguage = data.language ?? "vi";
+      const loadedNumbers = languageChapters(chapters, loadedLanguage).map((c) => c.number);
+      const fresh = buildRows(data.chapters, loadedNumbers).filter((r) => !r.exists && !r.duplicate);
       setSource(data);
       setUrl(data.url);
       setStatuses({});
@@ -92,9 +124,9 @@ export function CrawlChapters({
         tone: "info",
         text: `${data.title || "Truyện"} · ${data.chapters.length} chương, ${fresh.length} chương chưa có`,
       });
-      if (data.url !== savedUrlRef.current) {
+      if (data.url !== savedUrlRef.current || sourceUrls?.[loadedLanguage] !== data.url) {
         savedUrlRef.current = data.url;
-        api(`/api/admin/manga/${mangaSlug}`, { method: "PATCH", body: { sourceUrl: data.url } }).catch(() => {});
+        api(`/api/admin/manga/${mangaSlug}`, { method: "PATCH", body: { sourceUrl: data.url, sourceLanguage: loadedLanguage } }).catch(() => {});
       }
     } catch (err) {
       setSource(null);
@@ -137,6 +169,7 @@ export function CrawlChapters({
         );
         const { pageCount } = await uploadChapter({
           mangaSlug,
+          language: targetLanguage,
           number: chapter.number,
           title: chapter.title,
           images: images.map((src) => () => download(src)),
@@ -168,16 +201,46 @@ export function CrawlChapters({
           type="url"
           required
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          disabled={working}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            const savedLanguage = mangaDexUrl(e.target.value)?.searchParams.get("language");
+            if (savedLanguage === "en" || savedLanguage === "vi") setLanguage(savedLanguage);
+            clearSource();
+          }}
+          disabled={working || loading}
           placeholder="Link trang truyện, vd. https://truyenqq.com.vn/ten-truyen"
           className="input min-w-0 flex-1"
         />
+        {isMangaDex && (
+          <label className="flex items-center gap-2 text-sm">
+            Ngôn ngữ
+            <select
+              value={language}
+              disabled={working || loading}
+              onChange={(e) => {
+                setLanguage(e.target.value);
+                const saved = sourceUrls?.[e.target.value === "vi" ? "vi" : "en"];
+                if (saved) setUrl(saved);
+                clearSource();
+              }}
+              className="input"
+            >
+              <option value="en">Tiếng Anh</option>
+              <option value="vi">Tiếng Việt</option>
+            </select>
+          </label>
+        )}
         <button type="submit" disabled={working || loading} className="btn-ghost">
           {loading ? "Đang đọc…" : "Lấy danh sách chương"}
         </button>
       </form>
       <p className="text-sm text-muted">Hỗ trợ: {supportedSites.join(", ")}.</p>
+      {isMangaDex && (
+        <p className="text-sm text-muted">
+          MangaDex: lấy chương theo ngôn ngữ đã chọn, không cần tài khoản. Không phải truyện nào cũng có bản tiếng Việt.
+          Bản Anh và Việt được lưu riêng. Chỉ thay thế khi trùng số chương và ngôn ngữ.
+        </p>
+      )}
 
       {source && (
         <>
