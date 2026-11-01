@@ -14,6 +14,8 @@ export const SUPPORTED_SITES = CRAWLERS.map((c) => c.name);
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+// MangaDex rejects requests that impersonate a browser with a bot challenge.
+const MANGADEX_USER_AGENT = "MangaReader/0.1.0";
 
 function parseUrl(raw: string): URL {
   try {
@@ -31,10 +33,16 @@ function resolve(raw: string): { crawler: Crawler | ApiCrawler; url: URL } {
 }
 
 async function fetchSource(url: URL, referer?: string): Promise<Response> {
+  const isMangaDex = url.hostname === "api.mangadex.org" ||
+    (referer !== undefined && mangadex.matches(new URL(referer)));
   let res: Response;
   try {
     res = await fetch(url, {
-      headers: { "User-Agent": USER_AGENT, "Accept-Language": "vi,en;q=0.8", ...(referer && { Referer: referer }) },
+      headers: {
+        "User-Agent": isMangaDex ? MANGADEX_USER_AGENT : USER_AGENT,
+        "Accept-Language": "vi,en;q=0.8",
+        ...(referer && { Referer: referer }),
+      },
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });

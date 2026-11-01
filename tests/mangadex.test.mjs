@@ -16,6 +16,52 @@ const entry = (chapter, overrides = {}) => ({
 });
 const response = (data) => Response.json({ result: "ok", ...data });
 
+function transport(fetch) {
+  return loadTs("src/lib/crawlers/index.ts", {
+    "server-only": {},
+    "./truyenqq": { truyenqq: { name: "TruyenQQ", matches: (url) => url.hostname === "truyenqq.com.vn" } },
+    "./truyenqqko": { truyenqqko: { name: "TruyenQQko", matches: () => false } },
+    "./mangadex": { mangadex },
+    "./error": load("error"),
+  }, { fetch, AbortSignal });
+}
+
+test("MangaDex metadata, feed and chapter requests identify the app instead of impersonating Chrome", async () => {
+  const paths = [];
+  const crawler = transport(async (request, options) => {
+    paths.push(request.pathname);
+    // Reproduce MangaDex's response to browser impersonation.
+    if (options.headers["User-Agent"].includes("Mozilla/")) {
+      return new Response("Bot challenge not passed, refresh this page.", { status: 403 });
+    }
+    assert.match(options.headers["User-Agent"], /^MangaReader\//);
+    assert.equal(request.origin, "https://api.mangadex.org");
+    if (request.pathname.endsWith("/feed")) return response({ total: 1, data: [entry("1")] });
+    if (request.pathname.startsWith("/chapter/")) return response({ data: entry("1") });
+    if (request.pathname.startsWith("/at-home/server/")) {
+      return response({ baseUrl: "https://assigned.mangadex.network", chapter: { hash: "hash", data: ["01.jpg"] } });
+    }
+    return response({ data: { attributes: { title: { en: "Title" } } } });
+  });
+  const manga = await crawler.fetchManga(chapterUrl.href, "en");
+  assert.equal(manga.chapters.length, 1);
+  const images = await crawler.fetchChapterImages(manga.chapters[0].url);
+  assert.equal(images[0], "https://assigned.mangadex.network/data/hash/01.jpg");
+  assert.deepEqual(paths, [`/chapter/${id}`, `/manga/${id}`, `/manga/${id}/feed`, `/chapter/${id}`, `/at-home/server/${id}`]);
+});
+
+test("MangaDex image downloads keep the app identity and other sources keep their browser headers", async () => {
+  const crawler = transport(async (request, options) => {
+    assert.equal(request.href, "https://cdn.example/01.jpg");
+    const isMangaDex = options.headers.Referer === "https://mangadex.org/";
+    assert.match(options.headers["User-Agent"], isMangaDex ? /^MangaReader\// : /^Mozilla\//);
+    assert.equal(options.headers.Referer, isMangaDex ? "https://mangadex.org/" : "https://truyenqq.com.vn/");
+    return new Response("image", { headers: { "Content-Type": "image/jpeg" } });
+  });
+  assert.equal((await crawler.fetchImage("https://cdn.example/01.jpg", chapterUrl.href)).status, 200);
+  assert.equal((await crawler.fetchImage("https://cdn.example/01.jpg", "https://truyenqq.com.vn/book")).status, 200);
+});
+
 test("English feed is paginated, sorted, and excludes chapters without downloadable pages", async () => {
   const offsets = [];
   const fetchSource = async (request) => {
