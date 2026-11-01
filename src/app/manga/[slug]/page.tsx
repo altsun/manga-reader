@@ -7,12 +7,8 @@ import { getManga } from "@/lib/manga-index";
 import { chapterLabel } from "@/lib/slug";
 import { availableLanguages, languageChapters, selectedLanguage, LANGUAGE_LABELS } from "@/lib/languages";
 
-export const revalidate = 3600;
-
-// Không prerender lúc build; mỗi trang được render ở lần truy cập đầu rồi cache (ISR).
-export function generateStaticParams() {
-  return [];
-}
+// Language selection depends on the request query; cache Drive data via getIndex instead.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: PageProps<"/manga/[slug]">): Promise<Metadata> {
   const manga = await getManga((await params).slug);
