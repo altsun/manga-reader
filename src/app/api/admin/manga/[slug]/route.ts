@@ -2,6 +2,7 @@ import { guardAdminApi } from "@/lib/auth";
 import { trashFile } from "@/lib/drive";
 import { updateIndex } from "@/lib/manga-index";
 import { isChapterLanguage } from "@/lib/languages";
+import { cleanAliases, isAliasList } from "@/lib/manga-titles";
 
 type Ctx = RouteContext<"/api/admin/manga/[slug]">;
 
@@ -12,12 +13,17 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const { slug } = await ctx.params;
   const body = (await req.json()) as {
     title?: string;
+    aliases?: unknown;
     description?: string;
     genres?: string[];
     coverFileId?: string;
     sourceUrl?: string;
     sourceLanguage?: unknown;
   };
+  if (body.aliases !== undefined && !isAliasList(body.aliases)) {
+    return Response.json({ error: "Tên khác phải là danh sách chuỗi" }, { status: 400 });
+  }
+  const aliases = body.aliases;
   if (body.sourceLanguage !== undefined && !isChapterLanguage(body.sourceLanguage)) {
     return Response.json({ error: "Ngôn ngữ nguồn không hợp lệ" }, { status: 400 });
   }
@@ -26,6 +32,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const manga = index.mangas.find((m) => m.slug === slug);
     if (!manga) return null;
     if (body.title?.trim()) manga.title = body.title.trim();
+    if (aliases !== undefined) manga.aliases = cleanAliases(aliases, manga.title);
+    else if (body.title !== undefined && manga.aliases) manga.aliases = cleanAliases(manga.aliases, manga.title);
     if (body.description !== undefined) manga.description = body.description.trim();
     if (body.genres) manga.genres = body.genres;
     if (body.coverFileId) {

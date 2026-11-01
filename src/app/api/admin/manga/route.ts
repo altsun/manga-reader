@@ -3,6 +3,7 @@ import { createFolder } from "@/lib/drive";
 import { env } from "@/lib/env";
 import { updateIndex } from "@/lib/manga-index";
 import { slugify } from "@/lib/slug";
+import { cleanAliases, isAliasList } from "@/lib/manga-titles";
 import type { Manga } from "@/lib/types";
 
 /** Tạo truyện mới: tạo thư mục trên Drive và thêm vào index. */
@@ -10,7 +11,11 @@ export async function POST(req: Request) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
 
-  const body = (await req.json()) as { title?: string; description?: string; genres?: string[] };
+  const body = (await req.json()) as { title?: string; aliases?: unknown; description?: string; genres?: string[] };
+  if (body.aliases !== undefined && !isAliasList(body.aliases)) {
+    return Response.json({ error: "Tên khác phải là danh sách chuỗi" }, { status: 400 });
+  }
+  const aliases = body.aliases ?? [];
   const title = body.title?.trim();
   if (!title) return Response.json({ error: "Thiếu tên truyện" }, { status: 400 });
   const slug = slugify(title);
@@ -23,6 +28,7 @@ export async function POST(req: Request) {
       const created: Manga = {
         slug,
         title,
+        aliases: cleanAliases(aliases, title),
         description: body.description?.trim() ?? "",
         genres: body.genres ?? [],
         coverFileId: null,

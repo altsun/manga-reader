@@ -29,6 +29,7 @@ export default async function MangaPage({ params, searchParams }: PageProps<"/ma
         <Cover fileId={manga.coverFileId} title={manga.title} className="w-44 shrink-0 self-center sm:self-start" />
         <div className="flex flex-col gap-3">
           <h1 className="text-2xl font-bold">{manga.title}</h1>
+          {!!manga.aliases?.length && <p className="text-sm text-muted">Tên khác: {manga.aliases.join(" · ")}</p>}
           {manga.genres.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {manga.genres.map((g) => (

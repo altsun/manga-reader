@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Cover } from "@/components/Cover";
+import { MangaCatalog } from "@/components/MangaCatalog";
 import { isDriveConfigured } from "@/lib/env";
 import { getIndex } from "@/lib/manga-index";
 import { availableLanguages, LANGUAGE_LABELS } from "@/lib/languages";
@@ -27,27 +27,14 @@ export default async function Home() {
           )}
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {mangas.map((manga) => {
-            const latest = manga.chapters.at(-1);
-            return (
-              <li key={manga.slug}>
-                <Link href={`/manga/${manga.slug}`} className="group block">
-                  <Cover
-                    fileId={manga.coverFileId}
-                    title={manga.title}
-                    className="transition-transform group-hover:-translate-y-1"
-                  />
-                  <h2 className="mt-2 line-clamp-2 font-medium group-hover:text-accent">{manga.title}</h2>
-                  <p className="text-sm text-muted">
-                    {latest ? `Chương ${latest.number}` : "Chưa có chương"}
-                  </p>
-                  <p className="text-xs text-muted">{availableLanguages(manga.chapters).map((l) => LANGUAGE_LABELS[l]).join(" · ")}</p>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <MangaCatalog mangas={mangas.map((manga) => ({
+          slug: manga.slug,
+          title: manga.title,
+          aliases: manga.aliases,
+          coverFileId: manga.coverFileId,
+          latestNumber: manga.chapters.at(-1)?.number,
+          languages: availableLanguages(manga.chapters).map((l) => LANGUAGE_LABELS[l]).join(" · "),
+        }))} />
       )}
     </div>
   );

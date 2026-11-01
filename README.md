@@ -18,6 +18,12 @@ Web đọc manga cá nhân: Next.js trên Vercel, ảnh lưu trên Google Drive.
 - Đọc: ảnh đi qua `/api/image/[id]`, được CDN của Vercel cache vĩnh viễn.
 - Xoá truyện/chương chỉ chuyển thư mục vào thùng rác Drive (khôi phục được trong 30 ngày).
 
+## Tên khác và tìm kiếm
+
+Khi tạo hoặc sửa truyện trong quản trị, nhập **Tên khác**, mỗi dòng một tên.
+Ô tìm kiếm ở trang chủ tìm theo cả tên chính và tên khác, hỗ trợ nhập không dấu,
+không phân biệt chữ hoa/thường. Truyện cũ vẫn dùng được mà không cần chuyển dữ liệu.
+
 ## Crawl MangaDex
 
 Trong trang quản trị của truyện, dán link `https://mangadex.org/title/<uuid>/...`

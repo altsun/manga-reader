@@ -22,6 +22,7 @@ export type Chapter = {
 export type Manga = {
   slug: string;
   title: string;
+  aliases?: string[];
   description: string;
   genres: string[];
   coverFileId: string | null;

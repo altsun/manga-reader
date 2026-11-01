@@ -11,6 +11,7 @@ import type { Manga } from "@/lib/types";
 export function EditManga({ manga }: { manga: Manga }) {
   const router = useRouter();
   const [title, setTitle] = useState(manga.title);
+  const [aliases, setAliases] = useState((manga.aliases ?? []).join("\n"));
   const [description, setDescription] = useState(manga.description);
   const [genres, setGenres] = useState(manga.genres.join(", "));
   const [status, setStatus] = useState("");
@@ -39,6 +40,7 @@ export function EditManga({ manga }: { manga: Manga }) {
         method: "PATCH",
         body: {
           title,
+          aliases: aliases.split("\n"),
           description,
           genres: genres
             .split(",")
@@ -98,6 +100,10 @@ export function EditManga({ manga }: { manga: Manga }) {
 
       <form onSubmit={save} className="flex flex-1 flex-col gap-3">
         <input value={title} onChange={(e) => setTitle(e.target.value)} className="input text-lg font-semibold" />
+        <label className="flex flex-col gap-1 text-sm">
+          Tên khác (mỗi dòng một tên)
+          <textarea value={aliases} onChange={(e) => setAliases(e.target.value)} rows={3} className="input" />
+        </label>
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}

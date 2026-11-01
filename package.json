@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test:crawlers": "node --test tests/mangadex.test.mjs",
     "test:production": "next build && node --test tests/manga-page.production.test.mjs",
-    "test": "node --test tests/mangadex.test.mjs tests/languages.test.mjs"
+    "test": "node --test tests/mangadex.test.mjs tests/languages.test.mjs tests/manga-titles.test.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.3",
