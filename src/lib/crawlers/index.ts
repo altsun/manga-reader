@@ -3,6 +3,7 @@ import { truyenqq } from "./truyenqq";
 import { truyenqqko } from "./truyenqqko";
 import { mangadex } from "./mangadex";
 import { CrawlError } from "./error";
+import { publicFetch } from "./public-fetch";
 import type { ApiCrawler, Crawler, SourceManga } from "./types";
 
 export { CrawlError } from "./error";
@@ -37,16 +38,13 @@ async function fetchSource(url: URL, referer?: string): Promise<Response> {
     (referer !== undefined && mangadex.matches(new URL(referer)));
   let res: Response;
   try {
-    res = await fetch(url, {
-      headers: {
-        "User-Agent": isMangaDex ? MANGADEX_USER_AGENT : USER_AGENT,
-        "Accept-Language": "vi,en;q=0.8",
-        ...(referer && { Referer: referer }),
-      },
-      cache: "no-store",
-      signal: AbortSignal.timeout(20_000),
-    });
+    res = await publicFetch(url, {
+      "User-Agent": isMangaDex ? MANGADEX_USER_AGENT : USER_AGENT,
+      "Accept-Language": "vi,en;q=0.8",
+      ...(referer && { Referer: referer }),
+    }, AbortSignal.timeout(20_000));
   } catch (err) {
+    if (err instanceof CrawlError) throw err;
     throw new CrawlError(`Không kết nối được ${url.hostname}: ${(err as Error).message}`, 502);
   }
   if (res.headers.get("cf-mitigated") === "challenge") {

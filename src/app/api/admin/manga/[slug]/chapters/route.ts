@@ -1,5 +1,5 @@
 import { guardAdminApi } from "@/lib/auth";
-import { createFolder, saveJson, trashFile } from "@/lib/drive";
+import { createFolder, saveJson } from "@/lib/drive";
 import { readIndexFresh, updateIndex } from "@/lib/manga-index";
 import { chapterSlug } from "@/lib/slug";
 import type { Chapter, Page } from "@/lib/types";
@@ -12,7 +12,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const { language } = await req.json();
+  const { language } = (await req.json().catch(() => null)) ?? {};
   if (language !== "en" && language !== "vi") return Response.json({ error: "Chọn tiếng Anh hoặc tiếng Việt" }, { status: 400 });
   const result = await updateIndex((index) => {
     const manga = index.mangas.find((m) => m.slug === slug);
@@ -37,7 +37,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const { number, language = "und" } = (await req.json()) as { number: number; language?: unknown };
+  const { number, language = "und" } = (await req.json().catch(() => null)) ?? {};
   if (!isChapterLanguage(language)) return Response.json({ error: "Ngôn ngữ không hợp lệ" }, { status: 400 });
   if (!Number.isFinite(number) || number < 0) {
     return Response.json({ error: "Số chương không hợp lệ" }, { status: 400 });
@@ -56,12 +56,17 @@ export async function PUT(req: Request, ctx: Ctx) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const body = (await req.json()) as { number: number; language?: unknown; title?: string; folderId: string; pages: Page[] };
+  const body = (await req.json().catch(() => null)) as { number: number; language?: unknown; title?: string; folderId: string; pages: Page[] } | null;
+  if (!body) return Response.json({ error: "Dữ liệu chương không hợp lệ" }, { status: 400 });
   const language = body.language === undefined ? "und" : body.language;
   if (!isChapterLanguage(language) || !Number.isFinite(body.number) || body.number < 0) {
     return Response.json({ error: "Ngôn ngữ hoặc số chương không hợp lệ" }, { status: 400 });
   }
-  if (!body.folderId || !Array.isArray(body.pages) || body.pages.length === 0) {
+  if (typeof body.folderId !== "string" || !/^[\w-]+$/.test(body.folderId) ||
+      (body.title !== undefined && typeof body.title !== "string") ||
+      !Array.isArray(body.pages) || body.pages.length === 0 || body.pages.some((page) =>
+        !page || typeof page.id !== "string" || !/^[\w-]+$/.test(page.id) ||
+        !Number.isSafeInteger(page.w) || page.w <= 0 || !Number.isSafeInteger(page.h) || page.h <= 0)) {
     return Response.json({ error: "Thiếu folderId hoặc danh sách trang" }, { status: 400 });
   }
 
@@ -83,8 +88,6 @@ export async function PUT(req: Request, ctx: Ctx) {
     };
     const existing = variantIndex(manga.chapters, created.number, language);
     if (existing >= 0) {
-      const old = manga.chapters[existing];
-      if (old.folderId !== created.folderId) await trashFile(old.folderId).catch(() => {});
       manga.chapters[existing] = created;
     } else {
       manga.chapters.push(created);

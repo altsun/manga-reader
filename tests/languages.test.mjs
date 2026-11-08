@@ -56,7 +56,7 @@ function apiFixture(initial = []) {
   return { state, trashed, route, itemRoute, request, context, put };
 }
 
-test("upload API keeps English/Vietnamese copies and only trashes the replaced variant", async () => {
+test("upload API keeps English/Vietnamese copies and only replaces the selected variant", async () => {
   const fixture = apiFixture();
   const { put, state, trashed } = fixture;
   assert.equal((await put("en", "en-old")).status, 200);
@@ -67,7 +67,7 @@ test("upload API keeps English/Vietnamese copies and only trashes the replaced v
   const result = await (await put("en", "en-new")).json();
   assert.equal(result.chapter.slug, enSlug);
   assert.equal(state.mangas[0].chapters.length, 2);
-  assert.deepEqual(trashed, ["en-old"]);
+  assert.deepEqual(trashed, []); // Cleanup belongs to updateIndex, after the catalog save.
   assert.equal(state.mangas[0].chapters.find((c) => c.language === "vi").folderId, "vi-old");
 });
 
@@ -82,7 +82,7 @@ test("deleting and assigning language affect exactly the selected variant", asyn
   assert.equal(removed.status, 200);
   assert.equal(f.state.mangas[0].chapters.length, 1);
   assert.equal(f.state.mangas[0].chapters[0].language, "vi");
-  assert.deepEqual(f.trashed, [en.folderId]);
+  assert.deepEqual(f.trashed, []);
 });
 
 test("bulk legacy assignment is atomic on conflicts and preserves folder IDs and URLs", async () => {
@@ -104,6 +104,18 @@ test("invalid upload language/number is rejected before creating or replacing a 
   assert.equal((await f.put("invalid", "folder")).status, 400);
   assert.equal((await f.put(null, "folder")).status, 400);
   assert.equal((await f.route.POST(f.request("POST", { number: -1, language: "en" }), f.context())).status, 400);
+  assert.equal(f.state.mangas[0].chapters.length, 0);
+});
+
+test("malformed pages and JSON are rejected before publishing a chapter", async () => {
+  const f = apiFixture();
+  for (const pages of [[null], [{ id: "img", w: 0, h: 10 }], [{ id: "img", w: 10, h: -1 }],
+    [{ id: "img", w: "10", h: 10 }], [{ id: "../index", w: 10, h: 10 }], []]) {
+    assert.equal((await f.route.PUT(f.request("PUT", { number: 1, language: "en", folderId: "folder", pages }), f.context())).status, 400);
+  }
+  for (const body of ["null", "{"]) {
+    assert.equal((await f.route.PUT(new Request("https://reader.test", { method: "PUT", body }), f.context())).status, 400);
+  }
   assert.equal(f.state.mangas[0].chapters.length, 0);
 });
 

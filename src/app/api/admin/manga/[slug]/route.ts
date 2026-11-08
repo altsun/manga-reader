@@ -1,5 +1,4 @@
 import { guardAdminApi } from "@/lib/auth";
-import { trashFile } from "@/lib/drive";
 import { updateIndex } from "@/lib/manga-index";
 import { isChapterLanguage } from "@/lib/languages";
 import { cleanAliases, isAliasList } from "@/lib/manga-titles";
@@ -11,7 +10,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
   const { slug } = await ctx.params;
-  const body = (await req.json()) as {
+  const body = (await req.json().catch(() => null)) as {
     title?: string;
     aliases?: unknown;
     description?: string;
@@ -19,7 +18,12 @@ export async function PATCH(req: Request, ctx: Ctx) {
     coverFileId?: string;
     sourceUrl?: string;
     sourceLanguage?: unknown;
-  };
+  } | null;
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      [body.title, body.description, body.coverFileId, body.sourceUrl].some((value) => value !== undefined && typeof value !== "string") ||
+      (body.genres !== undefined && !isAliasList(body.genres))) {
+    return Response.json({ error: "Thông tin truyện không hợp lệ" }, { status: 400 });
+  }
   if (body.aliases !== undefined && !isAliasList(body.aliases)) {
     return Response.json({ error: "Tên khác phải là danh sách chuỗi" }, { status: 400 });
   }
@@ -37,9 +41,6 @@ export async function PATCH(req: Request, ctx: Ctx) {
     if (body.description !== undefined) manga.description = body.description.trim();
     if (body.genres) manga.genres = body.genres;
     if (body.coverFileId) {
-      if (manga.coverFileId && manga.coverFileId !== body.coverFileId) {
-        await trashFile(manga.coverFileId).catch(() => {});
-      }
       manga.coverFileId = body.coverFileId;
     }
     if (body.sourceUrl !== undefined) {
@@ -65,7 +66,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const removed = await updateIndex(async (index) => {
     const i = index.mangas.findIndex((m) => m.slug === slug);
     if (i < 0) return false;
-    await trashFile(index.mangas[i].folderId);
     index.mangas.splice(i, 1);
     return true;
   });

@@ -23,6 +23,7 @@ function transport(fetch) {
     "./truyenqqko": { truyenqqko: { name: "TruyenQQko", matches: () => false } },
     "./mangadex": { mangadex },
     "./error": load("error"),
+    "./public-fetch": { publicFetch: (url, headers, signal) => fetch(url, { headers, signal }) },
   }, { fetch, AbortSignal });
 }
 

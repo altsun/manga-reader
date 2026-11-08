@@ -11,7 +11,13 @@ export async function POST(req: Request) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
 
-  const body = (await req.json()) as { title?: string; aliases?: unknown; description?: string; genres?: string[] };
+  const body = (await req.json().catch(() => null)) as { title?: string; aliases?: unknown; description?: string; genres?: string[] } | null;
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      typeof body.title !== "string" ||
+      (body.description !== undefined && typeof body.description !== "string") ||
+      (body.genres !== undefined && !isAliasList(body.genres))) {
+    return Response.json({ error: "Thông tin truyện không hợp lệ" }, { status: 400 });
+  }
   if (body.aliases !== undefined && !isAliasList(body.aliases)) {
     return Response.json({ error: "Tên khác phải là danh sách chuỗi" }, { status: 400 });
   }

@@ -10,14 +10,20 @@ export const CHAPTER_CONCURRENCY = 2;
 export type ImageSource = Blob | (() => Promise<Blob>);
 
 export async function api<T>(url: string, init: { method: string; body?: unknown }): Promise<T> {
-  const res = await fetch(url, {
-    method: init.method,
-    headers: init.body ? { "Content-Type": "application/json" } : undefined,
-    body: init.body ? JSON.stringify(init.body) : undefined,
-  });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(data.error ?? `Lỗi ${res.status}`);
-  return data;
+  const send = async () => {
+    const res = await fetch(url, {
+      method: init.method,
+      headers: init.body ? { "Content-Type": "application/json" } : undefined,
+      body: init.body ? JSON.stringify(init.body) : undefined,
+    });
+    const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+    if (!res.ok) throw new Error(data.error ?? `Lỗi ${res.status}`);
+    return data;
+  };
+  // Coordinate catalog writes across tabs even when Vercel sends them to different instances.
+  return init.method !== "GET" && url.startsWith("/api/admin/manga") && navigator.locks
+    ? navigator.locks.request("manga-index", send)
+    : send();
 }
 
 function extFor(type: string) {

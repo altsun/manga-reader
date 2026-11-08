@@ -7,12 +7,9 @@ export async function POST(req: Request) {
   const denied = await guardAdminApi(req);
   if (denied) return denied;
 
-  const { folderId, name, mimeType } = (await req.json()) as {
-    folderId: string;
-    name: string;
-    mimeType: string;
-  };
-  if (!folderId || !name || !ALLOWED_TYPES.has(mimeType)) {
+  const { folderId, name, mimeType } = (await req.json().catch(() => null)) ?? {};
+  if (typeof folderId !== "string" || !/^[\w-]+$/.test(folderId) ||
+      typeof name !== "string" || !name.trim() || !ALLOWED_TYPES.has(mimeType)) {
     return Response.json({ error: "Thiếu folderId/name hoặc định dạng ảnh không hỗ trợ" }, { status: 400 });
   }
 

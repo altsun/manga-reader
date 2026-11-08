@@ -1,6 +1,6 @@
 import "server-only";
 import { revalidateTag, unstable_cache } from "next/cache";
-import { downloadText, findFileId, saveJson } from "./drive";
+import { downloadText, findFileId, saveJson, trashFile } from "./drive";
 import { env, isDriveConfigured } from "./env";
 import type { Chapter, Manga, MangaIndex, Page } from "./types";
 import { chapterLanguage, languageChapters } from "./languages";
@@ -39,12 +39,30 @@ export async function writeIndex(index: MangaIndex): Promise<void> {
   revalidateTag(INDEX_TAG, { expire: 0 });
 }
 
+let pendingWrite: Promise<unknown> = Promise.resolve();
+
+function storedIds(index: MangaIndex): Set<string> {
+  return new Set(index.mangas.flatMap((m) => [m.folderId, ...(m.coverFileId ? [m.coverFileId] : []), ...m.chapters.map((c) => c.folderId)]));
+}
+
 /** Đọc-sửa-ghi index trong một bước. */
 export async function updateIndex<T>(mutate: (index: MangaIndex) => T | Promise<T>): Promise<T> {
-  const index = await readIndexFresh();
-  const result = await mutate(index);
-  await writeIndex(index);
-  return result;
+  // shortcut: this queue covers one server process; multiple admin devices need a shared transactional store.
+  const write = pendingWrite.then(async () => {
+    const index = await readIndexFresh();
+    const previous = index.mangas.map((m) => ({ folderId: m.folderId, files: [m.coverFileId, ...m.chapters.map((c) => c.folderId)] }));
+    const result = await mutate(index);
+    await writeIndex(index);
+    const current = storedIds(index);
+    // Never trash live files before the catalog has been saved successfully.
+    const removed = previous.flatMap((m) => current.has(m.folderId) ? m.files : [m.folderId]);
+    await Promise.all([...new Set(removed)].filter((id): id is string => !!id && !current.has(id)).map((id) =>
+      trashFile(id).catch((err) => console.error("Drive cleanup failed", id, err)),
+    ));
+    return result;
+  });
+  pendingWrite = write.catch(() => {});
+  return write;
 }
 
 /** Bản cache cho trang đọc; được làm mới ngay sau mỗi lần ghi. */

@@ -1,5 +1,4 @@
 import { guardAdminApi } from "@/lib/auth";
-import { trashFile } from "@/lib/drive";
 import { updateIndex } from "@/lib/manga-index";
 import { assignLanguage, isChapterLanguage } from "@/lib/languages";
 
@@ -7,7 +6,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/manga/[s
   const denied = await guardAdminApi(req);
   if (denied) return denied;
   const { slug, chapter } = await ctx.params;
-  const { language } = await req.json();
+  const { language } = (await req.json().catch(() => null)) ?? {};
   if (!isChapterLanguage(language)) return Response.json({ error: "Ngôn ngữ không hợp lệ" }, { status: 400 });
   const result = await updateIndex((index) => {
     const manga = index.mangas.find((m) => m.slug === slug);
@@ -31,7 +30,6 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/admin/manga/[
     const manga = index.mangas.find((m) => m.slug === slug);
     const i = manga?.chapters.findIndex((c) => c.slug === chapter) ?? -1;
     if (!manga || i < 0) return false;
-    await trashFile(manga.chapters[i].folderId);
     manga.chapters.splice(i, 1);
     return true;
   });

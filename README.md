@@ -49,6 +49,14 @@ Không phải truyện nào cũng có bản tiếng Việt.
 
 Kiểm tra: `pnpm test`, `pnpm exec tsc --noEmit`, `pnpm lint`.
 
+## Giới hạn ghi dữ liệu
+
+Quản trị từ một trình duyệt: các tab dùng chung khoá ghi; mỗi tiến trình server cũng xếp hàng các lần sửa index.
+Không sửa đồng thời từ nhiều thiết bị hoặc chạy script chuyển dữ liệu trong lúc quản trị:
+Drive `index.json` chưa có giao dịch dùng chung giữa các tiến trình, nên lần ghi sau có thể đè lần trước.
+Chỉ chuyển ảnh/thư mục cũ vào thùng rác sau khi lưu index thành công. Nếu dọn file thất bại,
+server ghi lỗi vào log; file cũ còn trên Drive nhưng không còn trong danh mục.
+
 ## Deploy lên Vercel
 
 1. Push repo lên GitHub, import vào Vercel.

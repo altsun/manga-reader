@@ -71,3 +71,12 @@ test("legacy API clients can create and update without aliases", async () => {
   assert.equal((await f.patch({ title: "New title" })).status, 200);
   assert.equal(titles.matchesMangaTitle(f.state.mangas[0], "new title"), true);
 });
+
+test("malformed metadata cannot be saved into the reader catalog", async () => {
+  const f = fixture();
+  for (const body of [null, [], { title: 123 }, { title: "Book", genres: "Action" }, { title: "Book", genres: [42] }, { title: "Book", description: {} }]) {
+    assert.equal((await f.create(body)).status, 400);
+    assert.equal((await f.patch(body)).status, 400);
+  }
+  assert.equal(f.writes(), 0);
+});

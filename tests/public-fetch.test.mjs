@@ -1,0 +1,66 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
+import * as net from "node:net";
+import { loadTs } from "./load-ts.mjs";
+
+function fixture(addresses = ["93.184.216.34"], responses = []) {
+  const calls = [];
+  const request = (url, options, done) => {
+    calls.push({ url, options });
+    const req = new EventEmitter();
+    req.end = () => {
+      const next = responses.shift() ?? { status: 200 };
+      const res = Readable.from([Buffer.from("image")]);
+      res.statusCode = next.status;
+      res.headers = next.headers ?? { "content-type": "image/jpeg" };
+      queueMicrotask(() => done(res));
+    };
+    return req;
+  };
+  return { calls, ...loadTs("src/lib/crawlers/public-fetch.ts", {
+    "node:dns/promises": { lookup: async () => addresses.map((address) => ({ address, family: net.isIP(address) })) },
+    "node:http": { request }, "node:https": { request }, "node:net": net, "node:stream": { Readable },
+    "./error": loadTs("src/lib/crawlers/error.ts"),
+  }, { Headers }) };
+}
+
+test("public address filter rejects private, mapped, reserved and local IPs", () => {
+  const f = fixture();
+  for (const ip of ["127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.100.100.200", "0.0.0.0", "224.0.0.1", "::1", "::ffff:127.0.0.1", "fc00::1", "fe80::1", "2001:db8::1", "2002:7f00:1::", "invalid"]) {
+    assert.equal(f.isPublicAddress(ip), false, ip);
+  }
+  for (const ip of ["8.8.8.8", "93.184.216.34", "2606:4700:4700::1111"]) assert.equal(f.isPublicAddress(ip), true, ip);
+});
+
+test("blocks private literal and DNS destinations before connecting", async () => {
+  for (const url of ["http://127.1/", "http://2130706433/", "http://[::1]/", "file:///etc/passwd", "http://user:password@example.com", "http://example.com:8080/"]) {
+    const f = fixture();
+    await assert.rejects(f.publicFetch(new URL(url), {}, AbortSignal.timeout(1000)));
+    assert.equal(f.calls.length, 0);
+  }
+  const f = fixture(["93.184.216.34", "10.0.0.1"]);
+  await assert.rejects(f.publicFetch(new URL("https://cdn.example/image"), {}, AbortSignal.timeout(1000)));
+  assert.equal(f.calls.length, 0);
+});
+
+test("pins DNS while preserving hostname, headers and image streaming", async () => {
+  const f = fixture();
+  const res = await f.publicFetch(new URL("https://cdn.example/image"), { Referer: "https://mangadex.org/" }, AbortSignal.timeout(1000));
+  assert.equal(await res.text(), "image");
+  assert.equal(f.calls[0].url.hostname, "cdn.example");
+  assert.equal(f.calls[0].options.headers.Referer, "https://mangadex.org/");
+  f.calls[0].options.lookup("cdn.example", {}, (err, ip, family) => {
+    assert.equal(err, null); assert.equal(ip, "93.184.216.34"); assert.equal(family, 4);
+  });
+});
+
+test("redirects cannot reach private hosts and redirect loops stop", async () => {
+  const f = fixture(undefined, [{ status: 302, headers: { location: "http://169.254.169.254/" } }]);
+  await assert.rejects(f.publicFetch(new URL("https://cdn.example/"), {}, AbortSignal.timeout(1000)));
+  assert.equal(f.calls.length, 1);
+  const loop = fixture(undefined, Array.from({ length: 6 }, () => ({ status: 302, headers: { location: "/again" } })));
+  await assert.rejects(loop.publicFetch(new URL("https://cdn.example/"), {}, AbortSignal.timeout(1000)), /chuyển hướng/);
+  assert.equal(loop.calls.length, 6);
+});

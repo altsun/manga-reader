@@ -48,7 +48,7 @@ export async function collectImageFiles(files: File[]): Promise<File[]> {
 
 async function encode(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<Blob> {
   const toBlob = (type: string) =>
-    canvas instanceof OffscreenCanvas
+    "convertToBlob" in canvas
       ? canvas.convertToBlob({ type, quality: QUALITY })
       : new Promise<Blob>((resolve, reject) =>
           canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Không mã hoá được ảnh"))), type, QUALITY),
