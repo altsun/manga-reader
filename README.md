@@ -36,6 +36,28 @@ Nếu có nhiều bản dịch cùng số chương, giao diện hiện tại ch�
 (ưu tiên bản có ngày đăng mới hơn). Lỗi giới hạn tốc độ sẽ được báo để thử lại sau.
 Không phải truyện nào cũng có bản tiếng Việt.
 
+## Kết quả thử Scrapling với TruyenQQ (13/11/2026)
+
+Trên máy cá nhân, Scrapling Fetcher lấy được danh sách chương, URL ảnh và tải
+ảnh mẫu thành công từ cả `truyenqq.com.vn` và `truyenqqko.com`.
+
+Thử trực tiếp bằng Python Function trên Vercel, vùng `iad1`, IP egress quan sát
+được `35.172.150.70`:
+
+| Nguồn | Scrapling Fetcher (HTTP) | Chế độ trình duyệt |
+|---|---|---|
+| `truyenqq.com.vn` | HTTP 403, `cf-mitigated: challenge`, tiêu đề `Just a moment...`; không lấy được chương | StealthySession, Chromium 153, `solve_cloudflare=True`: CAPTCHA vẫn còn, Vercel timeout sau 120 giây |
+| `truyenqqko.com` | Lấy được 263 chương, 121 URL ảnh trong chương mẫu; tải ảnh đầu thành công (HTTP 200, JPEG, 369575 byte) | Chưa thử |
+
+Scrapling chưa giải quyết được việc crawl `truyenqq.com.vn` từ Vercel trong
+phép thử này. Kết quả của `truyenqqko.com` chỉ xác nhận một truyện và một chương
+mẫu, chưa kiểm tra tải hàng loạt hoặc độ ổn định lâu dài.
+
+Bản thử HTTP: deployment `dpl_HTcoutLpJxcgT7LoZ6kCduPWFjtb`.
+Bản thử Chromium: deployment `dpl_CMutui76GvezvkV3Mpwycuk75HYZ`.
+Các bản thử chỉ deploy preview, không thay production hoặc ghi Drive.
+Mã thử nghiệm đã được gỡ; crawler hiện tại không thay đổi.
+
 ## Nhiều ngôn ngữ trong cùng truyện
 
 - Upload một chương hoặc cả thư mục: chọn **Tiếng Việt** hoặc **Tiếng Anh** trước khi tải.
