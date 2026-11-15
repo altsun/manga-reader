@@ -22,6 +22,7 @@ function transport(fetch) {
     "./truyenqq": { truyenqq: { name: "TruyenQQ", matches: (url) => url.hostname === "truyenqq.com.vn" } },
     "./truyenqqko": { truyenqqko: { name: "TruyenQQko", matches: () => false } },
     "./mangadex": { mangadex },
+    "./truyenvn": { truyenvn: { name: "TruyenVN", matches: () => false } },
     "./error": load("error"),
     "./public-fetch": { publicFetch: (url, headers, signal) => fetch(url, { headers, signal }) },
   }, { fetch, AbortSignal });

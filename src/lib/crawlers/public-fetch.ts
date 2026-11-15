@@ -26,7 +26,7 @@ export function isPublicAddress(address: string): boolean {
 }
 
 /** Check every redirect and pin the connection to the checked DNS result. */
-export async function publicFetch(url: URL, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
+export async function publicFetch(url: URL, headers: Record<string, string>, signal: AbortSignal, body?: URLSearchParams): Promise<Response> {
   for (let redirects = 0; redirects <= 5; redirects++) {
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
         (url.port && url.port !== "80" && url.port !== "443")) throw new CrawlError("Link không hợp lệ");
@@ -40,23 +40,27 @@ export async function publicFetch(url: URL, headers: Record<string, string>, sig
     const selected = addresses[0];
     const response = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
       const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, {
-        headers, signal, agent: false,
+        headers, signal, agent: false, method: body ? "POST" : "GET",
         lookup: (_hostname, _options, callback) => callback(null, selected.address, selected.family),
         family: selected.family,
       }, resolve);
       request.on("error", reject);
-      request.end();
+      request.end(body?.toString());
     });
     const status = response.statusCode ?? 502;
     if ([301, 302, 303, 307, 308].includes(status)) {
       response.destroy();
       if (!response.headers.location || redirects === 5) throw new CrawlError("Quá nhiều chuyển hướng", 502);
-      url = new URL(response.headers.location, url);
+      const next = new URL(response.headers.location, url);
+      // Keep session cookies and CSRF tokens on the source site.
+      if (next.origin !== url.origin && (body || headers.Cookie)) throw new CrawlError("Không được chuyển phiên crawl sang tên miền khác", 502);
+      if ([301, 302, 303].includes(status)) body = undefined;
+      url = next;
       continue;
     }
     const responseHeaders = new Headers();
     for (const [key, value] of Object.entries(response.headers)) {
-      if (value !== undefined) responseHeaders.set(key, Array.isArray(value) ? value.join(", ") : value);
+      for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) responseHeaders.append(key, item);
     }
     return new Response([204, 205, 304].includes(status) ? null : Readable.toWeb(response) as ReadableStream<Uint8Array>, {
       status, headers: responseHeaders,

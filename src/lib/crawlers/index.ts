@@ -2,14 +2,15 @@ import "server-only";
 import { truyenqq } from "./truyenqq";
 import { truyenqqko } from "./truyenqqko";
 import { mangadex } from "./mangadex";
+import { truyenvn } from "./truyenvn";
 import { CrawlError } from "./error";
 import { publicFetch } from "./public-fetch";
-import type { ApiCrawler, Crawler, SourceManga } from "./types";
+import type { ApiCrawler, Crawler, SourceManga, SourceRequest } from "./types";
 
 export { CrawlError } from "./error";
 
 // truyenqqko phải đứng trước truyenqq vì truyenqq nhận mọi tên miền chứa "truyenqq".
-const CRAWLERS: (Crawler | ApiCrawler)[] = [truyenqqko, truyenqq, mangadex];
+const CRAWLERS: (Crawler | ApiCrawler)[] = [truyenqqko, truyenqq, mangadex, truyenvn];
 
 export const SUPPORTED_SITES = CRAWLERS.map((c) => c.name);
 
@@ -33,7 +34,8 @@ function resolve(raw: string): { crawler: Crawler | ApiCrawler; url: URL } {
   return { crawler, url };
 }
 
-async function fetchSource(url: URL, referer?: string): Promise<Response> {
+async function fetchSource(url: URL, options: SourceRequest = {}): Promise<Response> {
+  const referer = options.headers?.Referer;
   const isMangaDex = url.hostname === "api.mangadex.org" ||
     (referer !== undefined && mangadex.matches(new URL(referer)));
   let res: Response;
@@ -41,8 +43,9 @@ async function fetchSource(url: URL, referer?: string): Promise<Response> {
     res = await publicFetch(url, {
       "User-Agent": isMangaDex ? MANGADEX_USER_AGENT : USER_AGENT,
       "Accept-Language": "vi,en;q=0.8",
-      ...(referer && { Referer: referer }),
-    }, AbortSignal.timeout(20_000));
+      ...options.headers,
+      ...(options.body && { "Content-Type": "application/x-www-form-urlencoded" }),
+    }, AbortSignal.timeout(20_000), options.body);
   } catch (err) {
     if (err instanceof CrawlError) throw err;
     throw new CrawlError(`Không kết nối được ${url.hostname}: ${(err as Error).message}`, 502);
@@ -80,10 +83,11 @@ export async function fetchChapterImages(raw: string): Promise<string[]> {
   return images;
 }
 
-/** Tải ảnh kèm Referer của trang nguồn — CDN của các web truyện thường chặn hotlink. */
+/** Tải ảnh theo chính sách Referer của trang nguồn. */
 export async function fetchImage(rawUrl: string, rawRef: string): Promise<Response> {
   const { url: ref } = resolve(rawRef);
-  const res = await fetchSource(parseUrl(rawUrl), `${ref.origin}/`);
+  // TruyenVN uses referrerpolicy="no-referrer"; its CDN rejects a source Referer.
+  const res = await fetchSource(parseUrl(rawUrl), { headers: truyenvn.matches(ref) ? {} : { Referer: `${ref.origin}/` } });
   const type = res.headers.get("content-type") ?? "";
   if (!type.startsWith("image/")) throw new CrawlError(`Link không phải ảnh (${type || "không rõ định dạng"})`, 502);
   return res;

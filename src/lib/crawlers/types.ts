@@ -33,4 +33,5 @@ export type ApiCrawler = {
   fetchChapterImages(url: URL, fetchSource: SourceFetcher): Promise<string[]>;
 };
 
-export type SourceFetcher = (url: URL) => Promise<Response>;
+export type SourceRequest = { body?: URLSearchParams; headers?: Record<string, string> };
+export type SourceFetcher = (url: URL, options?: SourceRequest) => Promise<Response>;

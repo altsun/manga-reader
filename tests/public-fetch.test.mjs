@@ -10,7 +10,8 @@ function fixture(addresses = ["93.184.216.34"], responses = []) {
   const request = (url, options, done) => {
     calls.push({ url, options });
     const req = new EventEmitter();
-    req.end = () => {
+    req.end = (body) => {
+      calls.at(-1).body = body;
       const next = responses.shift() ?? { status: 200 };
       const res = Readable.from([Buffer.from("image")]);
       res.statusCode = next.status;
@@ -32,6 +33,24 @@ test("public address filter rejects private, mapped, reserved and local IPs", ()
     assert.equal(f.isPublicAddress(ip), false, ip);
   }
   for (const ip of ["8.8.8.8", "93.184.216.34", "2606:4700:4700::1111"]) assert.equal(f.isPublicAddress(ip), true, ip);
+});
+
+test("POST sends form bodies, preserves separate cookies and blocks session redirects to other origins", async () => {
+  const f = fixture(undefined, [{ status: 200, headers: { "set-cookie": ["session=abc; Path=/", "csrf=def; Path=/"] } }]);
+  const body = new URLSearchParams({ _token: "a&b" });
+  const response = await f.publicFetch(new URL("https://source.example/api"), { Cookie: "session=abc" }, AbortSignal.timeout(1000), body);
+  assert.equal(f.calls[0].options.method, "POST");
+  assert.equal(f.calls[0].body, "_token=a%26b");
+  assert.deepEqual(response.headers.getSetCookie(), ["session=abc; Path=/", "csrf=def; Path=/"]);
+  for (const status of [302, 307]) {
+    const redirect = fixture(undefined, [{ status, headers: { location: "https://other.example/api" } }]);
+    await assert.rejects(redirect.publicFetch(new URL("https://source.example/api"), { Cookie: "session=abc" }, AbortSignal.timeout(1000), body), /phiên crawl/);
+    assert.equal(redirect.calls.length, 1);
+    const sameOrigin = fixture(undefined, [{ status, headers: { location: "/next" } }]);
+    await sameOrigin.publicFetch(new URL("https://source.example/api"), {}, AbortSignal.timeout(1000), body);
+    assert.equal(sameOrigin.calls[1].options.method, status === 307 ? "POST" : "GET");
+    assert.equal(sameOrigin.calls[1].body, status === 307 ? "_token=a%26b" : undefined);
+  }
 });
 
 test("blocks private literal and DNS destinations before connecting", async () => {
