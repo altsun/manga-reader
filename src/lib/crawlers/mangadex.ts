@@ -1,5 +1,6 @@
+import { BaseCrawler } from "./base";
 import { CrawlError } from "./error";
-import type { ApiCrawler, SourceChapter, SourceFetcher } from "./types";
+import type { SourceChapter, SourceFetcher } from "./types";
 
 const API = "https://api.mangadex.org";
 const SITE = "https://mangadex.org";
@@ -44,11 +45,11 @@ function sourceUrl(path: string, language: "en" | "vi"): string {
   return `${SITE}${path}${language === "vi" ? "?language=vi" : ""}`;
 }
 
-export const mangadex: ApiCrawler = {
-  name: "MangaDex (Anh / Việt)",
-  matches: (url) => url.hostname === "mangadex.org" || url.hostname === "www.mangadex.org",
+export class MangaDexCrawler extends BaseCrawler {
+  readonly name = "MangaDex (Anh / Việt)";
+  matches(url: URL) { return url.hostname === "mangadex.org" || url.hostname === "www.mangadex.org"; }
 
-  async fetchManga(url, fetchSource, requestedLanguage) {
+  async fetchManga(url: URL, fetchSource: SourceFetcher, requestedLanguage?: string) {
     const language = languageFrom(url, requestedLanguage);
     const languageName = language === "vi" ? "tiếng Việt" : "tiếng Anh";
     let mangaId: string;
@@ -100,9 +101,9 @@ export const mangadex: ApiCrawler = {
       title: manga.data.attributes.title[language] ?? manga.data.attributes.title.en ?? Object.values(manga.data.attributes.title)[0] ?? "MangaDex",
       chapters: chapters.sort((a, b) => a.number - b.number),
     };
-  },
+  }
 
-  async fetchChapterImages(url, fetchSource) {
+  async fetchChapterImages(url: URL, fetchSource: SourceFetcher) {
     const language = languageFrom(url);
     const id = idFrom(url, "chapter");
     const chapter = await json<{ data: Chapter }>(`/chapter/${id}`, fetchSource);
@@ -117,5 +118,7 @@ export const mangadex: ApiCrawler = {
     );
     if (!home.chapter?.data?.length) throw new CrawlError("MangaDex không trả về ảnh của chương này.", 502);
     return home.chapter.data.map((file) => `${home.baseUrl}/data/${home.chapter.hash}/${file}`);
-  },
-};
+  }
+}
+
+export const mangadex = new MangaDexCrawler();

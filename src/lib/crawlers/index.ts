@@ -1,3 +1,4 @@
+import type { BaseCrawler } from "./base";
 import "server-only";
 import { truyenqq } from "./truyenqq";
 import { truyenqqko } from "./truyenqqko";
@@ -5,12 +6,12 @@ import { mangadex } from "./mangadex";
 import { truyenvn } from "./truyenvn";
 import { CrawlError } from "./error";
 import { publicFetch } from "./public-fetch";
-import type { ApiCrawler, Crawler, SourceManga, SourceRequest } from "./types";
+import type { SourceManga, SourceRequest } from "./types";
 
 export { CrawlError } from "./error";
 
 // truyenqqko phải đứng trước truyenqq vì truyenqq nhận mọi tên miền chứa "truyenqq".
-const CRAWLERS: (Crawler | ApiCrawler)[] = [truyenqqko, truyenqq, mangadex, truyenvn];
+const CRAWLERS: BaseCrawler[] = [truyenqqko, truyenqq, mangadex, truyenvn];
 
 export const SUPPORTED_SITES = CRAWLERS.map((c) => c.name);
 
@@ -27,7 +28,7 @@ function parseUrl(raw: string): URL {
   throw new CrawlError("Link không hợp lệ");
 }
 
-function resolve(raw: string): { crawler: Crawler | ApiCrawler; url: URL } {
+function resolve(raw: string): { crawler: BaseCrawler; url: URL } {
   const url = parseUrl(raw);
   const crawler = CRAWLERS.find((c) => c.matches(url));
   if (!crawler) throw new CrawlError(`Chưa hỗ trợ ${url.hostname} (hỗ trợ: ${SUPPORTED_SITES.join(", ")})`);
@@ -66,21 +67,12 @@ async function fetchSource(url: URL, options: SourceRequest = {}): Promise<Respo
 /** Nhận link trang truyện (hoặc link một chương) → tên truyện + danh sách chương. */
 export async function fetchManga(raw: string, language?: string): Promise<SourceManga> {
   const { crawler, url } = resolve(raw);
-  if ("fetchManga" in crawler) return crawler.fetchManga(url, fetchSource, language);
-  const mangaUrl = crawler.mangaUrl(url);
-  const parsed = crawler.parseManga(await (await fetchSource(mangaUrl)).text(), mangaUrl);
-  if (parsed.chapters.length === 0) {
-    throw new CrawlError("Không tìm thấy chương nào — link sai hoặc trang nguồn đã đổi giao diện", 502);
-  }
-  return { url: mangaUrl.href, ...parsed, language: "vi", chapters: parsed.chapters.sort((a, b) => a.number - b.number) };
+  return crawler.fetchManga(url, fetchSource, language);
 }
 
 export async function fetchChapterImages(raw: string): Promise<string[]> {
   const { crawler, url } = resolve(raw);
-  if ("fetchChapterImages" in crawler) return crawler.fetchChapterImages(url, fetchSource);
-  const images = crawler.parseChapter(await (await fetchSource(url)).text(), url);
-  if (images.length === 0) throw new CrawlError("Không tìm thấy ảnh nào trong chương", 502);
-  return images;
+  return crawler.fetchChapterImages(url, fetchSource);
 }
 
 /** Tải ảnh theo chính sách Referer của trang nguồn. */

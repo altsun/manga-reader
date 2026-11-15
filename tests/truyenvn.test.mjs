@@ -7,6 +7,7 @@ const dependencies = {
   "./html": loadTs("src/lib/crawlers/html.ts"),
   "./error": loadTs("src/lib/crawlers/error.ts"),
 };
+dependencies["./base"] = loadTs("src/lib/crawlers/base.ts", { "./error": dependencies["./error"] });
 const { truyenvn } = loadTs("src/lib/crawlers/truyenvn.ts", dependencies);
 const url = new URL("https://truyenvn.my/truyen-tranh/co-ban-nguy-hiem-ban-ben");
 const chapter = new URL(`${url}/chapter-1`);
@@ -93,4 +94,28 @@ test("TruyenVN live sample including image download", { skip: !process.env.TEST_
   const bytes = await image.arrayBuffer();
   assert.ok(bytes.byteLength > 1000);
   console.log(`Live: ${manga.chapters.length} chapters, ${images.length} images, first image ${bytes.byteLength} bytes`);
+});
+
+
+test("HTML crawlers share the base fetch flow, sorting and empty-result errors", async () => {
+  const { BaseCrawler } = dependencies["./base"];
+  const { truyenqq } = loadTs("src/lib/crawlers/truyenqq.ts", dependencies);
+  const { truyenqqko } = loadTs("src/lib/crawlers/truyenqqko.ts", { ...dependencies, "./truyenqq": { numberFromSlug: loadTs("src/lib/crawlers/truyenqq.ts", dependencies).numberFromSlug } });
+  for (const [crawler, manga, chapter, marker, links, images] of [
+    [truyenqq, "https://truyenqq.com.vn/book", "https://truyenqq.com.vn/book/chapter-2", 'id="chapter-list"', '<a href="/book/chapter-2">Chapter 2</a><a href="/book/chapter-1">Chapter 1</a>', '<div class="reading-content"><div class="inner"><img data-src="/01.jpg"></div></div>'],
+    [truyenqqko, "https://truyenqqko.com/truyen-tranh/book-1", "https://truyenqqko.com/truyen-tranh/book-1-chap-2", 'class="list_chapter"', '<a href="/truyen-tranh/book-1-chap-2">Chapter 2</a><a href="/truyen-tranh/book-1-chap-1">Chapter 1</a>', '<div class="chapter_content"><div class="page-chapter"><img data-original="/01.jpg"></div></div>'],
+  ]) {
+    assert.ok(crawler instanceof BaseCrawler);
+    const result = await crawler.fetchManga(new URL(chapter), async request => {
+      assert.equal(request.href, manga);
+      return new Response(`<h1 itemprop="name">Book</h1><div ${marker}>${links}</div>`);
+    });
+    assert.equal(result.url, manga);
+    assert.equal(result.language, "vi");
+    assert.equal(JSON.stringify(result.chapters.map(c => c.number)), "[1,2]");
+    const pages = await crawler.fetchChapterImages(new URL(chapter), async () => new Response(images));
+    assert.equal(pages[0], new URL("/01.jpg", manga).href);
+    await assert.rejects(crawler.fetchManga(new URL(manga), async () => new Response("")), /chương/);
+    await assert.rejects(crawler.fetchChapterImages(new URL(chapter), async () => new Response("")), /ảnh/);
+  }
 });

@@ -6,7 +6,9 @@ import { loadTs } from "./load-ts.mjs";
 function load(file, dependencies = {}) {
   return loadTs(`src/lib/crawlers/${file}.ts`, dependencies);
 }
-const { mangadex } = load("mangadex", { "./error": load("error") });
+const errors = load("error");
+const base = load("base", { "./error": errors });
+const { mangadex } = load("mangadex", { "./error": errors, "./base": base });
 const id = "c16a96d3-75aa-4617-a535-4f0ffe1e95c5";
 const url = new URL(`https://mangadex.org/title/${id}/example`);
 const chapterUrl = new URL(`https://mangadex.org/chapter/${id}`);

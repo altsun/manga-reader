@@ -1,13 +1,14 @@
+import { BaseCrawler } from "./base";
 import { parseChapterName } from "@/lib/slug";
 import { CrawlError } from "./error";
 import { attr, decodeEntities } from "./html";
-import type { ApiCrawler, SourceChapter } from "./types";
+import type { SourceChapter, SourceFetcher, SourceManga } from "./types";
 
-export const truyenvn: ApiCrawler = {
-  name: "TruyenVN (truyenvn.my)",
-  matches: (url) => ["truyenvn.my", "www.truyenvn.my"].includes(url.hostname),
+export class TruyenVNCrawler extends BaseCrawler {
+  readonly name = "TruyenVN (truyenvn.my)";
+  matches(url: URL) { return ["truyenvn.my", "www.truyenvn.my"].includes(url.hostname); }
 
-  async fetchManga(url, fetchSource) {
+  async fetchManga(url: URL, fetchSource: SourceFetcher): Promise<SourceManga> {
     const path = url.pathname.match(/^\/truyen-tranh\/([^/]+)/)?.[1];
     if (!path) throw new CrawlError("Link truyện TruyenVN không hợp lệ");
     const mangaUrl = new URL(`/truyen-tranh/${path.replace(/,+$/, "")}`, url.origin);
@@ -36,9 +37,9 @@ export const truyenvn: ApiCrawler = {
     }
     if (!chapters.size) throw new CrawlError("Không tìm thấy chương nào trên TruyenVN", 502);
     return { url: mangaUrl.href, title, language: "vi", chapters: [...chapters.values()].sort((a, b) => a.number - b.number) };
-  },
+  }
 
-  async fetchChapterImages(url, fetchSource) {
+  async fetchChapterImages(url: URL, fetchSource: SourceFetcher) {
     const html = await (await fetchSource(url)).text();
     const images = [...html.matchAll(/<img\b[^>]*>/gi)]
       .filter(([tag]) => attr(tag, "class")?.split(/\s+/).includes("wp-manga-chapter-img"))
@@ -47,5 +48,7 @@ export const truyenvn: ApiCrawler = {
       .map((src) => new URL(src.trim(), url).href);
     if (!images.length) throw new CrawlError("Không tìm thấy ảnh nào trong chương TruyenVN", 502);
     return images;
-  },
-};
+  }
+}
+
+export const truyenvn = new TruyenVNCrawler();
