@@ -16,8 +16,8 @@ export async function getAccessToken(): Promise<string> {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: env.clientId,
-      client_secret: env.clientSecret,
+      client_id: env.driveClientId,
+      client_secret: env.driveClientSecret,
       refresh_token: env.refreshToken,
       grant_type: "refresh_token",
     }),

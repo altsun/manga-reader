@@ -83,7 +83,9 @@ server ghi lỗi vào log; file cũ còn trên Drive nhưng không còn trong da
 
 Người đọc đăng nhập cùng tài khoản Google trên từng thiết bị để đồng bộ chương đọc gần nhất qua Neon Postgres. Tiến độ lưu riêng theo tài khoản, truyện và ngôn ngữ. Nút **Đọc tiếp** cập nhật khi mở trang truyện hoặc quay lại tab. Khi chưa cấu hình Neon hoặc chưa đăng nhập, tiến độ được lưu trên thiết bị. Quyền quản trị thuộc về `ADMIN_EMAIL`.
 
-Trong Google Auth Platform, đặt đối tượng người dùng là **External** và trạng thái xuất bản là **In production** để người đọc ngoài danh sách thử nghiệm có thể đăng nhập.
+Trong Google Cloud project do tài khoản cá nhân quản lý, tạo OAuth client loại **Web application**. Thêm URI callback chính xác của website với đường dẫn `/api/auth/callback/google` và thêm `http://localhost:3000/api/auth/callback/google` nếu chạy ở máy cá nhân. Trong Google Auth Platform, đặt đối tượng người dùng là **External** và trạng thái xuất bản là **In production** để người đọc ngoài danh sách thử nghiệm có thể đăng nhập.
+
+Đặt `GOOGLE_LOGIN_CLIENT_ID` và `GOOGLE_LOGIN_CLIENT_SECRET` theo OAuth client mới, rồi đặt `ADMIN_EMAIL` thành email Google cá nhân. Giữ nguyên các giá trị hiện có của `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` và `DRIVE_ROOT_FOLDER_ID` để tiếp tục dùng kho Drive tổ chức. Khi đổi sang tài khoản Google khác, tiến độ đọc đã đồng bộ vẫn thuộc về tài khoản cũ.
 
 1. Push repo lên GitHub, import vào Vercel.
 2. Tạo cơ sở dữ liệu [Neon Postgres](https://neon.com/docs/connect/connect-from-any-app). Chạy [SQL tạo bảng tiến độ](migrations/001_reading_progress.sql) trong Neon SQL Editor trên từng nhánh dùng cho ứng dụng.

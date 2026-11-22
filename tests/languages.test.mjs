@@ -313,12 +313,14 @@ test("Google callback signs in a verified reader and returns to their manga", as
       loginReturnPath: (value) => value, RETURN_COOKIE: "return", SESSION_COOKIE: "session",
       SESSION_MAX_AGE: 3600, STATE_COOKIE: "state",
     },
-    "@/lib/env": { env: { clientId: "client", clientSecret: "secret" } },
+    "@/lib/env": { env: { loginClientId: "login-client", loginClientSecret: "login-secret" } },
     "@/lib/reading-progress": loadTs("src/lib/reading-progress.ts"),
   }, {
-    Buffer, process, fetch: async () => {
+    Buffer, process, fetch: async (_url, { body }) => {
+      assert.equal(body.get("client_id"), "login-client");
+      assert.equal(body.get("client_secret"), "login-secret");
       const payload = Buffer.from(JSON.stringify({
-        iss: "https://accounts.google.com", aud: "client", sub: "reader-a",
+        iss: "https://accounts.google.com", aud: "login-client", sub: "reader-a",
         exp: Math.floor(Date.now() / 1000) + 60, email: "reader@example.com", email_verified: true,
       })).toString("base64url");
       return Response.json({ id_token: `header.${payload}.signature` });

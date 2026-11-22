@@ -18,7 +18,7 @@ export async function GET(req: Request) {
 
   const origin = new URL(req.url).origin;
   const params = new URLSearchParams({
-    client_id: env.clientId,
+    client_id: env.loginClientId,
     redirect_uri: `${origin}/api/auth/callback/google`,
     response_type: "code",
     scope: "openid email",

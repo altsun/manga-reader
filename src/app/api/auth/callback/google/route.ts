@@ -28,8 +28,8 @@ export async function GET(req: Request) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       code,
-      client_id: env.clientId,
-      client_secret: env.clientSecret,
+      client_id: env.loginClientId,
+      client_secret: env.loginClientSecret,
       redirect_uri: `${origin}/api/auth/callback/google`,
       grant_type: "authorization_code",
     }),
@@ -45,7 +45,7 @@ export async function GET(req: Request) {
   const email = typeof claims.email === "string" ? claims.email.toLowerCase() : null;
   const validIssuer = claims.iss === "https://accounts.google.com" || claims.iss === "accounts.google.com";
 
-  if (!validIssuer || claims.aud !== env.clientId || claims.email_verified !== true || !email ||
+  if (!validIssuer || claims.aud !== env.loginClientId || claims.email_verified !== true || !email ||
       typeof claims.sub !== "string" || !claims.sub || !Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000) {
     return fail(origin, "Không xác minh được tài khoản Google.");
   }

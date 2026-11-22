@@ -7,10 +7,16 @@ function required(name: string): string {
 }
 
 export const env = {
-  get clientId() {
+  get loginClientId() {
+    return required("GOOGLE_LOGIN_CLIENT_ID");
+  },
+  get loginClientSecret() {
+    return required("GOOGLE_LOGIN_CLIENT_SECRET");
+  },
+  get driveClientId() {
     return required("GOOGLE_CLIENT_ID");
   },
-  get clientSecret() {
+  get driveClientSecret() {
     return required("GOOGLE_CLIENT_SECRET");
   },
   get refreshToken() {
