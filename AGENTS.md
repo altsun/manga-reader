@@ -11,3 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Sub-agent delegation
 
 - For simple, routine Git operations (such as `git status`, `git commit`, and `git push`), always delegate execution to the cheapest available sub-agent/model. The primary agent should provide the requested scope and review the result.
+
+## Approval for new technology
+
+Before introducing any technology the project does not already use, explain the proposal and ask the user. Wait for explicit approval before implementing, adding, or configuring it. This applies to new libraries, frameworks, databases, and external services, including free options. Approval to implement a feature does not by itself approve a new technology.
