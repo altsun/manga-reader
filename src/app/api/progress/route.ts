@@ -16,7 +16,7 @@ export async function GET() {
   const session = { account: account.sub, legacyAdmin };
   if (!enabled) return json(session);
   try {
-    return json({ ...session, entries: await readProgress(account.sub, legacyAdmin ? account.email : undefined) });
+    return json({ ...session, entries: await readProgress(account.sub) });
   } catch {
     return json(session, 503);
   }
@@ -50,7 +50,7 @@ export async function PUT(req: Request) {
     const language = chapterLanguage(chapter);
     if (update.language !== undefined && update.language !== language) return json({}, 422);
     const key = `${update.manga}:${language}`;
-    const progress = await writeProgress(account.sub, key, update.base, {
+    const progress = await writeProgress(account.sub, update.manga, language, update.base, {
       chapter: chapter.slug,
       number: chapter.number,
       at: Date.now(),

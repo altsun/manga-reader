@@ -169,7 +169,7 @@ test("reading progress is separate by language and keeps the legacy fallback", a
 });
 
 test("reading progress syncs across devices and discards stale offline retries", async () => {
-  let account = { sub: "reader-a", email: "reader@example.com" };
+  let account = null;
   const accounts = new Map();
   const entriesFor = (sub) => {
     if (!accounts.has(sub)) accounts.set(sub, {});
@@ -183,7 +183,8 @@ test("reading progress syncs across devices and discards stale offline retries",
     "@/lib/progress-store": {
       isProgressStoreConfigured: () => true,
       readProgress: async (sub) => entriesFor(sub),
-      writeProgress: async (sub, key, base, progress) => {
+      writeProgress: async (sub, manga, language, base, progress) => {
+        const key = `${manga}:${language}`;
         const entries = entriesFor(sub);
         if (!entries[key] || entries[key].revision === base) entries[key] = progress;
         return entries[key];
@@ -199,8 +200,18 @@ test("reading progress syncs across devices and discards stale offline retries",
     return fetch(...args);
   });
 
+  await phone.refreshProgress();
   phone.saveProgress("book", "chapter-1-en", 1, "en");
   await phone.refreshProgress();
+  assert.equal(phone.getProgress("book", "en").number, 1);
+  assert.equal(accounts.size, 0);
+
+  account = { sub: "reader-a", email: "reader@example.com" };
+  await phone.refreshProgress();
+  assert.equal(phone.getProgress("book", "en"), undefined);
+  const firstImport = await phone.importLocalProgress();
+  assert.equal(firstImport.imported, 1);
+  assert.equal(firstImport.skipped, 0);
   await laptop.progress.refreshProgress();
   assert.equal(laptop.progress.getProgress("book", "en").number, 1);
 
@@ -221,8 +232,14 @@ test("reading progress syncs across devices and discards stale offline retries",
   })]]);
   const oldDevice = progressDevice(fetch, oldStorage).progress;
   await oldDevice.refreshProgress();
+  const legacyImport = await oldDevice.importLocalProgress();
+  assert.equal(legacyImport.imported, 1);
+  assert.equal(legacyImport.skipped, 1);
+  assert.ok(oldStorage.has("mr:progress"));
   assert.equal(oldDevice.getProgress("book", "vi").chapter, "chapter-1-vi");
   assert.equal(oldDevice.getProgress("book", "en").chapter, "chapter-3-en");
+  assert.equal((await phone.importLocalProgress()).imported, 0);
+  assert.equal(entriesFor("reader-a")["book:en"].number, 3);
 
   laptop.progress.saveProgress("book", "chapter-1-en", 1, "en");
   await laptop.progress.refreshProgress();
@@ -260,6 +277,10 @@ test("reading progress syncs across devices and discards stale offline retries",
   await laptop.progress.refreshProgress();
   assert.equal(laptop.progress.getProgress("book", "en").number, 3);
   assert.equal(entriesFor("reader-b")["book:en"].number, 1);
+
+  account = null;
+  await phone.refreshProgress();
+  assert.equal(phone.getProgress("book", "en").number, 1);
 });
 
 test("reader sessions cannot access admin APIs", async () => {
