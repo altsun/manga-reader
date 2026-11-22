@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHmac, timingSafeEqual, webcrypto } from "node:crypto";
 import { loadTs } from "./load-ts.mjs";
 
 const languages = loadTs("src/lib/languages.ts");
@@ -137,13 +138,173 @@ test("reader navigation stays in the current language and old chapter URLs resol
   assert.equal(old.next, undefined);
 });
 
-test("reading progress is separate by language and keeps the legacy fallback", () => {
+function progressDevice(fetch, storage = new Map(), online = true) {
+  const navigator = { onLine: online };
+  const progress = loadTs("src/lib/client/progress.ts", {
+    "../reading-progress": loadTs("src/lib/reading-progress.ts"),
+  }, {
+    document: { cookie: "" },
+    localStorage: {
+      get length() { return storage.size; },
+      key: (index) => [...storage.keys()][index],
+      getItem: (key) => storage.get(key),
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: (key) => storage.delete(key),
+    },
+    window: new EventTarget(), Event, crypto: webcrypto, navigator, fetch, AbortSignal,
+  });
+  return { progress, navigator };
+}
+
+test("reading progress is separate by language and keeps the legacy fallback", async () => {
   const storage = new Map([["mr:progress", JSON.stringify({ book: { chapter: "chapter-1", number: 1 } })]]);
-  const progress = loadTs("src/lib/client/progress.ts", {}, { localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) } });
+  const { progress } = progressDevice(async () => Response.json({ account: null }), storage);
   assert.equal(progress.getProgress("book", "und").chapter, "chapter-1");
   progress.saveProgress("book", "chapter-2-en", 2, "en");
   progress.saveProgress("book", "chapter-8-vi", 8, "vi");
   assert.equal(progress.getProgress("book", "en").number, 2);
   assert.equal(progress.getProgress("book", "vi").number, 8);
   assert.equal(progress.getProgress("book", "und").number, 1);
+  await progress.refreshProgress();
+});
+
+test("reading progress syncs across devices and discards stale offline retries", async () => {
+  let account = { sub: "reader-a", email: "reader@example.com" };
+  const accounts = new Map();
+  const entriesFor = (sub) => {
+    if (!accounts.has(sub)) accounts.set(sub, {});
+    return accounts.get(sub);
+  };
+  const chapters = [chapter(1, "en"), chapter(2, "en"), chapter(3, "en"), chapter(1, "vi")];
+  const route = loadTs("src/app/api/progress/route.ts", {
+    "@/lib/auth": { getAccount: async () => account, isAdminEmail: () => false, isSameOrigin: () => true },
+    "@/lib/languages": languages,
+    "@/lib/manga-index": { getManga: async (manga) => manga === "book" ? { chapters } : undefined },
+    "@/lib/progress-store": {
+      isProgressStoreConfigured: () => true,
+      readProgress: async (sub) => entriesFor(sub),
+      writeProgress: async (sub, key, base, progress) => {
+        const entries = entriesFor(sub);
+        if (!entries[key] || entries[key].revision === base) entries[key] = progress;
+        return entries[key];
+      },
+    },
+  });
+  const fetch = (path, options) => options?.method === "PUT"
+    ? route.PUT(new Request("https://reader.example" + path, options))
+    : route.GET();
+  const phone = progressDevice(fetch).progress;
+  const laptop = progressDevice((...args) => {
+    if (!laptop.navigator.onLine) throw new Error("offline");
+    return fetch(...args);
+  });
+
+  phone.saveProgress("book", "chapter-1-en", 1, "en");
+  await phone.refreshProgress();
+  await laptop.progress.refreshProgress();
+  assert.equal(laptop.progress.getProgress("book", "en").number, 1);
+
+  laptop.navigator.onLine = false;
+  laptop.progress.saveProgress("book", "chapter-2-en", 2, "en");
+  await laptop.progress.refreshProgress();
+  assert.equal(laptop.progress.getProgress("book", "en").number, 2);
+
+  phone.saveProgress("book", "chapter-3-en", 3, "en");
+  await phone.refreshProgress();
+  laptop.navigator.onLine = true;
+  await laptop.progress.refreshProgress();
+  assert.equal(laptop.progress.getProgress("book", "en").number, 3);
+
+  const oldStorage = new Map([["mr:progress", JSON.stringify({
+    book: { chapter: "chapter-1-vi", number: 1 },
+    "book:en": { chapter: "chapter-2-en", number: 2 },
+  })]]);
+  const oldDevice = progressDevice(fetch, oldStorage).progress;
+  await oldDevice.refreshProgress();
+  assert.equal(oldDevice.getProgress("book", "vi").chapter, "chapter-1-vi");
+  assert.equal(oldDevice.getProgress("book", "en").chapter, "chapter-3-en");
+
+  laptop.progress.saveProgress("book", "chapter-1-en", 1, "en");
+  await laptop.progress.refreshProgress();
+  await phone.refreshProgress();
+  assert.equal(phone.getProgress("book", "en").number, 1);
+  assert.equal(phone.getProgress("book", "vi").chapter, "chapter-1-vi");
+
+  laptop.navigator.onLine = false;
+  laptop.progress.saveProgress("book", "chapter-2-en", 2, "en");
+  await laptop.progress.refreshProgress();
+  laptop.navigator.onLine = true;
+  await laptop.progress.refreshProgress();
+  await phone.refreshProgress();
+  assert.equal(phone.getProgress("book", "en").number, 2);
+
+  laptop.navigator.onLine = false;
+  laptop.progress.saveProgress("book", "chapter-3-en", 3, "en");
+  await laptop.progress.refreshProgress();
+  account = { sub: "reader-b", email: "another@example.com" };
+  laptop.navigator.onLine = true;
+  await laptop.progress.refreshProgress();
+  assert.equal(laptop.progress.getProgress("book", "en"), undefined);
+  assert.equal(Object.keys(entriesFor("reader-b")).length, 0);
+
+  const response = await fetch("/api/progress", {
+    method: "PUT",
+    body: JSON.stringify({ account: "reader-a", manga: "book", chapter: "chapter-3-en", revision: "a".repeat(32), base: null }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal(Object.keys(entriesFor("reader-b")).length, 0);
+
+  laptop.progress.saveProgress("book", "chapter-1-en", 1, "en");
+  await laptop.progress.refreshProgress();
+  account = { sub: "reader-a", email: "reader@example.com" };
+  await laptop.progress.refreshProgress();
+  assert.equal(laptop.progress.getProgress("book", "en").number, 3);
+  assert.equal(entriesFor("reader-b")["book:en"].number, 1);
+});
+
+test("reader sessions cannot access admin APIs", async () => {
+  let token;
+  const auth = loadTs("src/lib/auth.ts", {
+    "server-only": {},
+    "node:crypto": { createHmac, timingSafeEqual },
+    "next/headers": { cookies: async () => ({ get: () => ({ value: token }) }) },
+    "./env": { env: { authSecret: "test-secret", adminEmail: "admin@example.com" } },
+  }, { Buffer });
+  const request = new Request("https://reader.example/api/admin/manga");
+  token = auth.createSessionToken({ email: "reader@example.com", sub: "reader" });
+  assert.equal((await auth.getAccount()).sub, "reader");
+  assert.equal((await auth.guardAdminApi(request)).status, 401);
+  token = auth.createSessionToken({ email: "admin@example.com", sub: "admin" });
+  assert.equal(await auth.getAdminEmail(), "admin@example.com");
+  assert.equal(await auth.guardAdminApi(request), null);
+});
+
+test("Google callback signs in a verified reader and returns to their manga", async () => {
+  const cookies = new Map([["state", "state-value"], ["return", "/manga/book?lang=en"]]);
+  const route = loadTs("src/app/api/auth/callback/google/route.ts", {
+    "next/headers": { cookies: async () => ({
+      get: (key) => ({ value: cookies.get(key) }),
+      set: (key, value) => cookies.set(key, value),
+      delete: (key) => cookies.delete(key),
+    }) },
+    "@/lib/auth": {
+      createSessionToken: (account) => JSON.stringify(account), isAdminEmail: () => false,
+      loginReturnPath: (value) => value, RETURN_COOKIE: "return", SESSION_COOKIE: "session",
+      SESSION_MAX_AGE: 3600, STATE_COOKIE: "state",
+    },
+    "@/lib/env": { env: { clientId: "client", clientSecret: "secret" } },
+    "@/lib/reading-progress": loadTs("src/lib/reading-progress.ts"),
+  }, {
+    Buffer, process, fetch: async () => {
+      const payload = Buffer.from(JSON.stringify({
+        iss: "https://accounts.google.com", aud: "client", sub: "reader-a",
+        exp: Math.floor(Date.now() / 1000) + 60, email: "reader@example.com", email_verified: true,
+      })).toString("base64url");
+      return Response.json({ id_token: `header.${payload}.signature` });
+    },
+  });
+  const response = await route.GET(new Request("https://reader.example/api/auth/callback/google?state=state-value&code=test"));
+  assert.equal(response.headers.get("location"), "https://reader.example/manga/book?lang=en");
+  assert.deepEqual(JSON.parse(cookies.get("session")), { sub: "reader-a", email: "reader@example.com" });
+  assert.equal(cookies.has("state"), false);
 });

@@ -81,6 +81,10 @@ server ghi lỗi vào log; file cũ còn trên Drive nhưng không còn trong da
 
 ## Deploy lên Vercel
 
+Để đồng bộ chương đọc gần nhất giữa các thiết bị, tạo một cơ sở dữ liệu [Upstash Redis](https://upstash.com/docs/redis/features/restapi) và đặt `UPSTASH_REDIS_REST_URL` cùng `UPSTASH_REDIS_REST_TOKEN` trong môi trường chạy ứng dụng. Người đọc đăng nhập cùng tài khoản Google trên từng thiết bị. Tiến độ lưu riêng theo tài khoản và ngôn ngữ. Nút **Đọc tiếp** cập nhật khi mở trang truyện hoặc quay lại tab. Khi chưa cấu hình Redis hoặc chưa đăng nhập, tiến độ được lưu trên thiết bị. Quyền quản trị thuộc về `ADMIN_EMAIL`.
+
+Trong Google Auth Platform, đặt đối tượng người dùng là **External** và trạng thái xuất bản là **In production** để người đọc ngoài danh sách thử nghiệm có thể đăng nhập.
+
 1. Push repo lên GitHub, import vào Vercel.
 2. Thêm 6 biến môi trường như `.env.local` trong Project Settings → Environment Variables.
 3. Thêm `https://<domain>.vercel.app/api/auth/callback/google` vào **Authorized redirect URIs**

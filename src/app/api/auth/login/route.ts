@@ -1,18 +1,20 @@
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { STATE_COOKIE } from "@/lib/auth";
+import { loginReturnPath, RETURN_COOKIE, STATE_COOKIE } from "@/lib/auth";
 import { env } from "@/lib/env";
 
 export async function GET(req: Request) {
   const state = randomBytes(16).toString("base64url");
   const store = await cookies();
-  store.set(STATE_COOKIE, state, {
+  const options = {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    sameSite: "lax" as const,
     maxAge: 600,
     path: "/",
-  });
+  };
+  store.set(STATE_COOKIE, state, options);
+  store.set(RETURN_COOKIE, loginReturnPath(new URL(req.url).searchParams.get("returnTo")), options);
 
   const origin = new URL(req.url).origin;
   const params = new URLSearchParams({
@@ -22,7 +24,6 @@ export async function GET(req: Request) {
     scope: "openid email",
     state,
     prompt: "select_account",
-    login_hint: env.adminEmail,
   });
   return Response.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`, 302);
 }

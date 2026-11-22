@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
-import { getProgress } from "@/lib/client/progress";
+import { useEffect, useSyncExternalStore } from "react";
+import { getProgress, refreshProgress, subscribeProgress } from "@/lib/client/progress";
 import type { ChapterLanguage } from "@/lib/types";
 
-const subscribe = () => () => {};
-
 export function ContinueReading({ manga, language, chapters }: { manga: string; language: ChapterLanguage; chapters: { slug: string }[] }) {
+  useEffect(() => {
+    void refreshProgress();
+  }, [manga]);
+
   const saved = useSyncExternalStore(
-    subscribe,
+    subscribeProgress,
     () => JSON.stringify(getProgress(manga, language) ?? null),
     () => "null",
   );

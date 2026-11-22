@@ -1,28 +1,200 @@
+import { PROGRESS_ACCOUNT_COOKIE, type Progress, type ProgressUpdate, type SyncedProgress } from "../reading-progress";
 import type { ChapterLanguage } from "../types";
 
-const KEY = "mr:progress";
+const LEGACY_KEY = "mr:progress";
+const OLD_PREFIX = "mr:progress:v2:";
+const PREFIX = "mr:progress:v3:";
+const CHANGED = "mr:progress-changed";
 
-export type Progress = { chapter: string; number: number; at: number };
+type LocalProgress = Progress & { revision: string; base?: string | null };
+type Session = "unknown" | "guest" | "ready" | "unavailable";
+let session: Session = "unknown";
+let activeAccount: string | null = null;
+let syncQueue = Promise.resolve();
+const freshUpdates = new Map<string, string>();
 
-function readAll(): Record<string, Progress> {
+function newRevision() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function read<T>(key: string): T | undefined {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    return JSON.parse(localStorage.getItem(key) ?? "null") ?? undefined;
   } catch {
-    return {};
+    return undefined;
   }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    if (value === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Reading still works when browser storage is unavailable.
+  }
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+export function subscribeProgress(callback: () => void) {
+  window.addEventListener(CHANGED, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(CHANGED, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+export function progressSession() {
+  return session;
+}
+
+function prefix(account: string | null) {
+  return account === null ? PREFIX + "guest:" : PREFIX + "google:" + encodeURIComponent(account) + ":";
+}
+
+function currentAccount() {
+  if (session !== "unknown") return activeAccount;
+  // The hint selects a local cache on offline reloads. The signed session authorizes all server writes.
+  const cookie = document.cookie.split(";").map((value) => value.trim())
+    .find((value) => value.startsWith(PROGRESS_ACCOUNT_COOKIE + "="));
+  try {
+    return cookie ? decodeURIComponent(cookie.slice(PROGRESS_ACCOUNT_COOKIE.length + 1)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function legacyProgress() {
+  return read<Record<string, Progress>>(LEGACY_KEY) ?? {};
 }
 
 export function getProgress(manga: string, language: ChapterLanguage = "und"): Progress | undefined {
-  const all = readAll();
-  return all[`${manga}:${language}`] ?? all[manga];
+  const key = `${manga}:${language}`;
+  const account = currentAccount();
+  const current = read<LocalProgress>(prefix(account) + key);
+  if (current) return current;
+  if (account !== null) return undefined;
+  const legacy = legacyProgress();
+  return legacy[key] ?? legacy[manga];
 }
 
 export function saveProgress(manga: string, chapter: string, number: number, language: ChapterLanguage = "und") {
-  try {
-    const all = readAll();
-    all[`${manga}:${language}`] = { chapter, number, at: Date.now() };
-    localStorage.setItem(KEY, JSON.stringify(all));
-  } catch {
-    // localStorage bị chặn (chế độ ẩn danh…) — bỏ qua.
+  const key = `${manga}:${language}`;
+  const storageKey = prefix(currentAccount()) + key;
+  const previous = read<LocalProgress>(storageKey);
+  if (previous?.base !== undefined && previous.chapter === chapter) {
+    void refreshProgress();
+    return;
   }
+  const entry: LocalProgress = {
+    chapter,
+    number,
+    at: Date.now(),
+    revision: newRevision(),
+    base: previous?.base === undefined ? previous?.revision ?? null : previous.base,
+  };
+  write(storageKey, entry);
+  void refreshProgress(navigator.onLine ? { storageKey, revision: entry.revision, initial: session === "unknown" } : undefined);
+}
+
+async function sendProgress(account: string, key: string, entry: Pick<LocalProgress, "chapter" | "revision">, base: string | null) {
+  const [manga, language] = key.split(":");
+  const update: ProgressUpdate = { account, manga, language, chapter: entry.chapter, revision: entry.revision, base };
+  const response = await fetch("/api/progress", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(update),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (response.status === 400 || response.status === 422) return null;
+  if (!response.ok) throw new Error("Progress update failed");
+  return (await response.json()) as { key: string; progress: SyncedProgress };
+}
+
+function pendingProgress(storagePrefix: string) {
+  const pending = new Map<string, LocalProgress>();
+  try {
+    for (let index = 0; index < localStorage.length; index++) {
+      const storageKey = localStorage.key(index);
+      if (!storageKey?.startsWith(storagePrefix)) continue;
+      const entry = read<LocalProgress>(storageKey);
+      if (entry?.base !== undefined) pending.set(storageKey.slice(storagePrefix.length), entry);
+    }
+  } catch {
+    // A blocked storage API has no persisted updates to send.
+  }
+  return pending;
+}
+
+type FreshProgress = { storageKey: string; revision: string; initial: boolean };
+
+async function syncProgress(fresh?: FreshProgress) {
+  const response = await fetch("/api/progress", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+  const { account, entries, legacyAdmin } = (await response.json()) as {
+    account?: string | null;
+    entries?: Record<string, SyncedProgress>;
+    legacyAdmin?: boolean;
+  };
+  if (account === undefined) return;
+  activeAccount = account;
+  session = account ? (entries ? "ready" : "unavailable") : "guest";
+  window.dispatchEvent(new Event(CHANGED));
+  if (!account || !entries) return;
+  const accountPrefix = prefix(account);
+
+  for (const [key, remote] of Object.entries(entries)) {
+    const current = read<LocalProgress>(accountPrefix + key);
+    if (!current || (current.base === undefined && current.revision !== remote.revision)) {
+      write(accountPrefix + key, remote);
+    }
+  }
+
+  for (const [key, entry] of pendingProgress(accountPrefix)) {
+    const storageKey = accountPrefix + key;
+    if (read<LocalProgress>(storageKey)?.revision !== entry.revision) continue;
+    const isFresh = fresh?.storageKey === storageKey && fresh.revision === entry.revision;
+    if (!isFresh && freshUpdates.get(storageKey) === entry.revision) continue;
+    const base = isFresh ? entries[key]?.revision ?? null : entry.base ?? null;
+    const saved = await sendProgress(account, key, entry, base);
+    const current = read<LocalProgress>(storageKey);
+    if (current?.revision === entry.revision) {
+      write(storageKey, saved?.progress ?? entries[key]);
+    } else if (current?.base !== undefined && current.base === entry.base && saved?.progress.revision === entry.revision) {
+      write(storageKey, { ...current, base: entry.revision });
+    }
+  }
+
+  for (const source of legacyAdmin ? [OLD_PREFIX, prefix(null)] : [prefix(null)]) {
+    for (const [key, entry] of pendingProgress(source)) {
+      const storageKey = source + key;
+      const isFresh = fresh?.storageKey === storageKey && fresh.revision === entry.revision;
+      if (!isFresh && freshUpdates.get(storageKey) === entry.revision) continue;
+      const base = isFresh && fresh.initial ? entries[key]?.revision ?? null : entry.base ?? null;
+      const saved = await sendProgress(account, key, entry, base);
+      if (saved && read<LocalProgress>(accountPrefix + saved.key)?.base === undefined) {
+        write(accountPrefix + saved.key, saved.progress);
+      }
+      if (read<LocalProgress>(storageKey)?.revision === entry.revision) write(storageKey, undefined);
+    }
+  }
+
+  const oldEntries = Object.entries(legacyProgress()).sort(([a], [b]) => Number(b.includes(":")) - Number(a.includes(":")));
+  for (const [key, entry] of oldEntries) {
+    if (typeof entry?.chapter !== "string") continue;
+    const saved = await sendProgress(account, key, { chapter: entry.chapter, revision: newRevision() }, null);
+    if (saved && !read<LocalProgress>(accountPrefix + saved.key)) write(accountPrefix + saved.key, saved.progress);
+    const remaining = legacyProgress();
+    delete remaining[key];
+    write(LEGACY_KEY, remaining);
+  }
+}
+
+export function refreshProgress(fresh?: FreshProgress) {
+  if (fresh) freshUpdates.set(fresh.storageKey, fresh.revision);
+  syncQueue = syncQueue.then(() => syncProgress(fresh)).catch(() => {
+    // Pending writes stay on this device until a later refresh can send them.
+  }).finally(() => {
+    if (fresh && freshUpdates.get(fresh.storageKey) === fresh.revision) freshUpdates.delete(fresh.storageKey);
+  });
+  return syncQueue;
 }

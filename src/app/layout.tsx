@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
+import { ReadingSync } from "@/components/ReadingSync";
 import "./globals.css";
 
 const beVietnam = Be_Vietnam_Pro({
@@ -25,9 +26,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Image src="/logo.png" alt="" width={32} height={32} className="rounded-full" />
               Manga Reader
             </Link>
-            <Link href="/admin" className="text-sm text-muted hover:text-foreground">
-              Quản lý
-            </Link>
+            <div className="flex items-center gap-3">
+              <ReadingSync />
+              <Link href="/admin" className="text-sm text-muted hover:text-foreground">
+                Quản lý
+              </Link>
+            </div>
           </nav>
         </header>
         <main className="flex-1">{children}</main>
