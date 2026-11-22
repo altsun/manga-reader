@@ -68,7 +68,7 @@ export function ReadingSync() {
         >
           {importing ? "Đang nhập…" : "Nhập tiến độ"}
         </button>
-        <form action="/api/auth/logout" method="post">
+        <form action="/api/auth/logout" method="post" className="flex">
           <button type="submit" className="whitespace-nowrap text-sm text-muted hover:text-foreground">
             Đăng xuất
           </button>
