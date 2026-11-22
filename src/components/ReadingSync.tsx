@@ -48,24 +48,35 @@ export function ReadingSync() {
 
   if (session === "unknown") return null;
   if (session === "ready" || session === "unavailable") {
+    const status = message || (session === "unavailable" ? "Chưa kết nối được đồng bộ tiến độ." : "");
     return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           className="text-sm text-muted hover:text-foreground disabled:opacity-50"
           disabled={importing || session !== "ready"}
           onClick={importProgress}
         >
-          {importing ? "Đang nhập…" : "Nhập tiến độ từ trình duyệt"}
+          {importing ? "Đang nhập…" : "Nhập tiến độ"}
         </button>
         <form action="/api/auth/logout" method="post">
-          <button type="submit" className="text-sm text-muted hover:text-foreground">
+          <button type="submit" className="whitespace-nowrap text-sm text-muted hover:text-foreground">
             Đăng xuất
           </button>
         </form>
-        <p role="status" className="basis-full text-xs text-muted empty:hidden">
-          {message || (session === "unavailable" ? "Chưa kết nối được đồng bộ tiến độ." : "")}
-        </p>
+        <div
+          hidden={!status}
+          className="absolute inset-x-4 top-full mt-2 max-w-sm rounded-md border border-border bg-background px-3 py-2 shadow-lg sm:left-auto"
+        >
+          <div className="flex items-start gap-3">
+            <p role="status" className="flex-1 text-sm text-foreground">{status}</p>
+            {message && (
+              <button type="button" onClick={() => setMessage("")} className="text-sm text-muted hover:text-foreground">
+                Đóng
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
