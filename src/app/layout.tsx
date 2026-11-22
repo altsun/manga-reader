@@ -21,17 +21,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="vi" className={`${beVietnam.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
         <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
-          <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
+          <nav className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
             <Link href="/" className="flex items-center gap-2 font-semibold">
               <Image src="/logo.png" alt="" width={32} height={32} className="rounded-full" />
               Manga Reader
             </Link>
-            <div className="flex items-center gap-3">
-              <ReadingSync />
-              <Link href="/admin" className="text-sm text-muted hover:text-foreground">
-                Quản lý
-              </Link>
-            </div>
+            <ReadingSync />
           </nav>
         </header>
         <main className="flex-1">{children}</main>

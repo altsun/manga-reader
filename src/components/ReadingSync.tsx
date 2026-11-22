@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { importLocalProgress, progressSession, refreshProgress, subscribeProgress } from "@/lib/client/progress";
+import { importLocalProgress, initialProgressSession, progressSession, refreshProgress, subscribeProgress } from "@/lib/client/progress";
 
 export function ReadingSync() {
   const pathname = usePathname();
-  const session = useSyncExternalStore(subscribeProgress, progressSession, () => "unknown");
+  const session = useSyncExternalStore(subscribeProgress, progressSession, initialProgressSession);
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -46,15 +47,23 @@ export function ReadingSync() {
     };
   }, []);
 
-  if (session === "unknown") return null;
-  if (session === "ready" || session === "unavailable") {
-    const status = message || (session === "unavailable" ? "Chưa kết nối được đồng bộ tiến độ." : "");
+  if (session.status === "unknown") return null;
+  if (session.status === "ready" || session.status === "unavailable") {
+    const status = message || (session.status === "unavailable" ? "Chưa kết nối được đồng bộ tiến độ." : "");
     return (
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="max-w-full truncate text-sm font-medium sm:max-w-56" title={session.email}>
+          {session.email}
+        </span>
+        {session.isAdmin && (
+          <Link href="/admin" className="whitespace-nowrap text-sm text-muted hover:text-foreground">
+            Quản lý
+          </Link>
+        )}
         <button
           type="button"
           className="text-sm text-muted hover:text-foreground disabled:opacity-50"
-          disabled={importing || session !== "ready"}
+          disabled={importing || session.status !== "ready"}
           onClick={importProgress}
         >
           {importing ? "Đang nhập…" : "Nhập tiến độ"}

@@ -7,8 +7,12 @@ const PREFIX = "mr:progress:v3:";
 const CHANGED = "mr:progress-changed";
 
 type LocalProgress = Progress & { revision: string; base?: string | null };
-type Session = "unknown" | "guest" | "ready" | "unavailable";
-let session: Session = "unknown";
+type Session =
+  | { status: "unknown" | "guest" }
+  | { status: "ready" | "unavailable"; email: string | undefined; isAdmin: boolean };
+
+const unknownSession: Session = { status: "unknown" };
+let session: Session = unknownSession;
 let activeAccount: string | null = null;
 let syncQueue = Promise.resolve();
 const freshUpdates = new Map<string, string>();
@@ -48,12 +52,16 @@ export function progressSession() {
   return session;
 }
 
+export function initialProgressSession() {
+  return unknownSession;
+}
+
 function prefix(account: string | null) {
   return account === null ? PREFIX + "guest:" : PREFIX + "google:" + encodeURIComponent(account) + ":";
 }
 
 function currentAccount() {
-  if (session !== "unknown") return activeAccount;
+  if (session.status !== "unknown") return activeAccount;
   // The hint selects a local cache on offline reloads. The signed session authorizes all server writes.
   const cookie = document.cookie.split(";").map((value) => value.trim())
     .find((value) => value.startsWith(PROGRESS_ACCOUNT_COOKIE + "="));
@@ -130,14 +138,17 @@ type FreshProgress = { storageKey: string; revision: string };
 
 async function syncProgress(fresh?: FreshProgress) {
   const response = await fetch("/api/progress", { cache: "no-store", signal: AbortSignal.timeout(8000) });
-  const { account, entries, legacyAdmin } = (await response.json()) as {
+  const { account, email, entries, legacyAdmin } = (await response.json()) as {
     account?: string | null;
+    email?: string;
     entries?: Record<string, SyncedProgress>;
     legacyAdmin?: boolean;
   };
   if (account === undefined) return;
   activeAccount = account;
-  session = account ? (entries ? "ready" : "unavailable") : "guest";
+  session = account
+    ? { status: entries ? "ready" : "unavailable", email, isAdmin: legacyAdmin === true }
+    : { status: "guest" };
   window.dispatchEvent(new Event(CHANGED));
   if (!account || !entries) return;
   const accountPrefix = prefix(account);
@@ -179,7 +190,7 @@ async function syncProgress(fresh?: FreshProgress) {
 export function importLocalProgress() {
   const account = activeAccount;
   const task = syncQueue.then(async () => {
-    if (!account || account !== activeAccount || session !== "ready") throw new Error("Progress sync unavailable");
+    if (!account || account !== activeAccount || session.status !== "ready") throw new Error("Progress sync unavailable");
 
     const local = new Map(Object.entries(legacyProgress()));
     for (const [key, entry] of pendingProgress(prefix(null))) local.set(key, entry);
