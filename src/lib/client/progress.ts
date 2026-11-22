@@ -138,16 +138,16 @@ type FreshProgress = { storageKey: string; revision: string };
 
 async function syncProgress(fresh?: FreshProgress) {
   const response = await fetch("/api/progress", { cache: "no-store", signal: AbortSignal.timeout(8000) });
-  const { account, email, entries, legacyAdmin } = (await response.json()) as {
+  const { account, email, entries, isAdmin } = (await response.json()) as {
     account?: string | null;
     email?: string;
     entries?: Record<string, SyncedProgress>;
-    legacyAdmin?: boolean;
+    isAdmin?: boolean;
   };
   if (account === undefined) return;
   activeAccount = account;
   session = account
-    ? { status: entries ? "ready" : "unavailable", email, isAdmin: legacyAdmin === true }
+    ? { status: entries ? "ready" : "unavailable", email, isAdmin: isAdmin === true }
     : { status: "guest" };
   window.dispatchEvent(new Event(CHANGED));
   if (!account || !entries) return;
@@ -175,7 +175,7 @@ async function syncProgress(fresh?: FreshProgress) {
     }
   }
 
-  if (legacyAdmin) {
+  if (isAdmin) {
     for (const [key, entry] of pendingProgress(OLD_PREFIX)) {
       const storageKey = OLD_PREFIX + key;
       const saved = await sendProgress(account, key, entry, entry.base ?? null);

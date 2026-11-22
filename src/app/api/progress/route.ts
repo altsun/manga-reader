@@ -12,8 +12,8 @@ export async function GET() {
   const account = await getAccount();
   const enabled = isProgressStoreConfigured();
   if (!account) return json({ account: null });
-  const legacyAdmin = isAdminEmail(account.email);
-  const session = { account: account.sub, email: account.email, legacyAdmin };
+  const isAdmin = isAdminEmail(account.email);
+  const session = { account: account.sub, email: account.email, isAdmin };
   if (!enabled) return json(session);
   try {
     return json({ ...session, entries: await readProgress(account.sub) });
