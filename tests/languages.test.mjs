@@ -39,8 +39,10 @@ function apiFixture(initial = []) {
   const trashed = [];
   const deps = {
     "@/lib/auth": { guardAdminApi: async () => null },
+    "@/lib/env": { env: { rootFolderId: "root" } },
     "@/lib/drive": {
       createFolder: async () => "new-folder", saveJson: async () => "new-pages", trashFile: async (id) => trashed.push(id),
+      isDriveFolderIn: async (id, parent) => parent === "root" ? id === "book-folder" : parent === "book-folder" && id !== parent,
     },
     "@/lib/manga-index": { readIndexFresh: async () => state, updateIndex: async (mutate) => mutate(state) },
     "@/lib/slug": slug,

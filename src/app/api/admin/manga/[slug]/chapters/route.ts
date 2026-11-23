@@ -1,5 +1,6 @@
 import { guardAdminApi } from "@/lib/auth";
-import { createFolder, saveJson } from "@/lib/drive";
+import { createFolder, isDriveFolderIn, saveJson } from "@/lib/drive";
+import { env } from "@/lib/env";
 import { readIndexFresh, updateIndex } from "@/lib/manga-index";
 import { chapterSlug } from "@/lib/slug";
 import type { Chapter, Page } from "@/lib/types";
@@ -71,30 +72,38 @@ export async function PUT(req: Request, ctx: Ctx) {
   }
 
   const pages = body.pages.map(({ id, w, h }) => ({ id, w, h }));
-  const pagesFileId = await saveJson(pages, { id: null, name: "pages.json", parentId: body.folderId });
+  try {
+    const chapter = await updateIndex(async (index) => {
+      const manga = index.mangas.find((m) => m.slug === slug);
+      if (!manga) throw Response.json({ error: "Không tìm thấy truyện" }, { status: 404 });
+      if (!(await isDriveFolderIn(manga.folderId, env.rootFolderId)) ||
+          !(await isDriveFolderIn(body.folderId, manga.folderId))) {
+        throw Response.json({ error: "Thư mục chương không thuộc truyện" }, { status: 403 });
+      }
 
-  const chapter = await updateIndex(async (index) => {
-    const manga = index.mangas.find((m) => m.slug === slug);
-    if (!manga) return null;
-    const created: Chapter = {
-      slug: variantSlug(manga.chapters, body.number, language),
-      language,
-      number: body.number,
-      title: body.title?.trim() ?? "",
-      folderId: body.folderId,
-      createdAt: new Date().toISOString(),
-      pagesFileId,
-      pageCount: pages.length,
-    };
-    const existing = variantIndex(manga.chapters, created.number, language);
-    if (existing >= 0) {
-      manga.chapters[existing] = created;
-    } else {
-      manga.chapters.push(created);
-    }
-    manga.updatedAt = created.createdAt;
-    return created;
-  });
-  if (!chapter) return Response.json({ error: "Không tìm thấy truyện" }, { status: 404 });
-  return Response.json({ chapter });
+      const pagesFileId = await saveJson(pages, { id: null, name: "pages.json", parentId: body.folderId });
+      const created: Chapter = {
+        slug: variantSlug(manga.chapters, body.number, language),
+        language,
+        number: body.number,
+        title: body.title?.trim() ?? "",
+        folderId: body.folderId,
+        createdAt: new Date().toISOString(),
+        pagesFileId,
+        pageCount: pages.length,
+      };
+      const existing = variantIndex(manga.chapters, created.number, language);
+      if (existing >= 0) {
+        manga.chapters[existing] = created;
+      } else {
+        manga.chapters.push(created);
+      }
+      manga.updatedAt = created.createdAt;
+      return created;
+    });
+    return Response.json({ chapter });
+  } catch (err) {
+    if (err instanceof Response) return err;
+    throw err;
+  }
 }

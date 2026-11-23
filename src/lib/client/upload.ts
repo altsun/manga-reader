@@ -31,13 +31,13 @@ function extFor(type: string) {
 }
 
 /** Xin upload session từ server rồi PUT file thẳng lên Drive. Tự thử lại tối đa 3 lần. */
-export async function uploadToDrive(blob: Blob, folderId: string, baseName: string): Promise<string> {
+export async function uploadToDrive(blob: Blob, mangaSlug: string, folderId: string, baseName: string): Promise<string> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const { uploadUrl } = await api<{ uploadUrl: string }>("/api/admin/upload-session", {
         method: "POST",
-        body: { folderId, name: `${baseName}.${extFor(blob.type)}`, mimeType: blob.type },
+        body: { mangaSlug, folderId, name: `${baseName}.${extFor(blob.type)}`, mimeType: blob.type },
       });
       const res = await fetch(uploadUrl, { method: "PUT", body: blob, headers: { "Content-Type": blob.type } });
       if (!res.ok) throw new Error(`Drive trả về ${res.status}`);
@@ -124,7 +124,7 @@ export async function uploadChapter(opts: {
           const pages: Page[] = await Promise.all(
             slices.map(async (slice, j) => {
               const name = String(i + 1).padStart(3, "0") + (slices.length > 1 ? `-${j + 1}` : "");
-              return { id: await uploadToDrive(slice.blob, folderId, name), w: slice.w, h: slice.h };
+              return { id: await uploadToDrive(slice.blob, mangaSlug, folderId, name), w: slice.w, h: slice.h };
             }),
           );
           onProgress?.(++done, images.length);

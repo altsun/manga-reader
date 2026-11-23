@@ -54,7 +54,7 @@ export function EditManga({ manga }: { manga: Manga }) {
   const uploadCover = (file: File) =>
     run("Đang upload ảnh bìa…", async () => {
       const [page] = await processImage(file);
-      const coverFileId = await uploadToDrive(page.blob, manga.folderId, `cover_${Date.now()}`);
+      const coverFileId = await uploadToDrive(page.blob, manga.slug, manga.folderId, `cover_${Date.now()}`);
       await api(endpoint, { method: "PATCH", body: { coverFileId } });
     });
 

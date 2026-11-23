@@ -92,6 +92,17 @@ export async function getFileMeta(id: string): Promise<{ mimeType: string; paren
   return res.json();
 }
 
+export async function isDriveFolderIn(id: string, parentId: string): Promise<boolean> {
+  if (id === parentId || !/^[\w-]+$/.test(id)) return false;
+  try {
+    const meta = await getFileMeta(id);
+    return meta.trashed === false && meta.mimeType === FOLDER_MIME && meta.parents?.includes(parentId) === true;
+  } catch (err) {
+    if (err instanceof DriveError && (err.status === 403 || err.status === 404)) return false;
+    throw err;
+  }
+}
+
 export async function downloadText(id: string): Promise<string> {
   const res = await driveFetch(`${DRIVE}/files/${id}?alt=media`);
   return res.text();
