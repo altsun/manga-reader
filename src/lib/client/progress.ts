@@ -1,5 +1,6 @@
 import { PROGRESS_ACCOUNT_COOKIE, type Progress, type ProgressUpdate, type SyncedProgress } from "../reading-progress";
-import type { ChapterLanguage } from "../types";
+import { chapterLanguage, LANGUAGES } from "../languages";
+import type { Chapter, ChapterLanguage } from "../types";
 
 const LEGACY_KEY = "mr:progress";
 const OLD_PREFIX = "mr:progress:v2:";
@@ -86,18 +87,30 @@ export function getProgress(manga: string, language: ChapterLanguage = "und"): P
   return legacy[key] ?? legacy[manga];
 }
 
+export function latestReadLanguage(manga: string, chapters: Chapter[]): ChapterLanguage | undefined {
+  let latest: ChapterLanguage | undefined;
+  let latestAt = -Infinity;
+  for (const language of LANGUAGES) {
+    const progress = getProgress(manga, language);
+    if (!progress || !chapters.some((chapter) => chapter.slug === progress.chapter && chapterLanguage(chapter) === language)) continue;
+    const at = progress.at ?? 0;
+    if (at > latestAt) {
+      latest = language;
+      latestAt = at;
+    }
+  }
+  return latest;
+}
+
 export function saveProgress(manga: string, chapter: string, number: number, language: ChapterLanguage = "und") {
   const key = `${manga}:${language}`;
   const storageKey = prefix(currentAccount()) + key;
   const previous = read<LocalProgress>(storageKey);
-  if (previous?.base !== undefined && previous.chapter === chapter) {
-    void refreshProgress();
-    return;
-  }
+  const latestAt = Math.max(...LANGUAGES.map((item) => getProgress(manga, item)?.at ?? 0));
   const entry: LocalProgress = {
     chapter,
     number,
-    at: Date.now(),
+    at: Math.max(Date.now(), latestAt + 1),
     revision: newRevision(),
     base: previous?.base === undefined ? previous?.revision ?? null : previous.base,
   };
@@ -160,7 +173,8 @@ async function syncProgress(fresh?: FreshProgress) {
     }
   }
 
-  for (const [key, entry] of pendingProgress(accountPrefix)) {
+  const pending = [...pendingProgress(accountPrefix)].sort(([, a], [, b]) => a.at - b.at);
+  for (const [key, entry] of pending) {
     const storageKey = accountPrefix + key;
     if (read<LocalProgress>(storageKey)?.revision !== entry.revision) continue;
     const isFresh = fresh?.storageKey === storageKey && fresh.revision === entry.revision;

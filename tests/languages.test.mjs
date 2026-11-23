@@ -142,6 +142,7 @@ function progressDevice(fetch, storage = new Map(), online = true) {
   const navigator = { onLine: online };
   const progress = loadTs("src/lib/client/progress.ts", {
     "../reading-progress": loadTs("src/lib/reading-progress.ts"),
+    "../languages": languages,
   }, {
     document: { cookie: "" },
     localStorage: {
@@ -165,6 +166,20 @@ test("reading progress is separate by language and keeps the legacy fallback", a
   assert.equal(progress.getProgress("book", "en").number, 2);
   assert.equal(progress.getProgress("book", "vi").number, 8);
   assert.equal(progress.getProgress("book", "und").number, 1);
+  await progress.refreshProgress();
+});
+
+test("the latest available reading language follows repeat visits to the same chapter", async () => {
+  const en = chapter(19, "en");
+  const vi = chapter(8, "vi");
+  const { progress } = progressDevice(async () => Response.json({ account: null }));
+  progress.saveProgress("book", en.slug, en.number, "en");
+  progress.saveProgress("book", vi.slug, vi.number, "vi");
+  assert.equal(progress.latestReadLanguage("book", [en, vi]), "vi");
+  progress.saveProgress("book", en.slug, en.number, "en");
+  assert.equal(progress.latestReadLanguage("book", [en, vi]), "en");
+  assert.equal(progress.latestReadLanguage("book", [vi]), "vi");
+  assert.equal(progress.latestReadLanguage("other-book", [en, vi]), undefined);
   await progress.refreshProgress();
 });
 
