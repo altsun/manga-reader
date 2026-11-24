@@ -29,7 +29,11 @@ export default async function ChapterPage({ params }: Props) {
   const language = chapterLanguage(chapter);
   const [pages, nextPages] = await Promise.all([
     getChapterPages(chapter.pagesFileId),
-    next ? getChapterPages(next.pagesFileId) : [],
+    // The next chapter is a preload only; keep the current chapter readable if it fails.
+    next ? getChapterPages(next.pagesFileId).catch(() => {
+      console.warn("Could not preload next chapter images");
+      return [];
+    }) : [],
   ]);
 
   const nav = (
