@@ -6,9 +6,12 @@ import { test } from "node:test";
 import { loadTs } from "./load-ts.mjs";
 
 const { createPostgresCatalogStore } = loadTs("src/lib/catalog-postgres.ts");
-const { CatalogConflict, createTransactionalCatalog } = loadTs(
+const transaction = loadTs(
   "src/lib/catalog-transaction.ts", {}, { structuredClone },
 );
+const { CatalogConflict, createTransactionalCatalog } = transaction;
+const { createCatalogUploads } = loadTs("src/lib/catalog-upload.ts",
+  { "./catalog-transaction": transaction }, { structuredClone });
 const schemaSql = readFileSync(new URL("../experiments/catalog/schema.sql", import.meta.url), "utf8");
 const timestamp = "2026-01-01T00:00:00Z";
 // Deliberately above JavaScript's exact integer range.
@@ -168,4 +171,167 @@ test("PostgreSQL: a missing row fails closed and is not created by CAS", async (
   await assert.rejects(store.read(), /not initialized/);
   assert.equal(await store.compareAndSwap(initialRevision, fixture()), false);
   await assert.rejects(store.read(), /not initialized/);
+});
+
+function uploadRequest(label) {
+  return {
+    operationId: label,
+    mangaSlug: "synthetic",
+    chapter: {
+      ...fixture().index.mangas[0].chapters[0],
+      folderId: label + "-folder",
+      pagesFileId: label + "-pages",
+    },
+    pageIds: [label + "-image"],
+  };
+}
+
+function fakeDrive() {
+  const assets = new Map();
+  const pages = new Map();
+  const fenced = new Set();
+  const trashed = [];
+  return {
+    assets,
+    pages,
+    trashed,
+    async stage(upload) {
+      if (fenced.has(upload.operationId)) throw new Error("Upload fenced");
+      const parents = [upload.parentId, ...upload.assetIds.slice(1).map(() => upload.chapter.folderId)];
+      for (const [index, id] of upload.assetIds.entries()) {
+        const existing = assets.get(id);
+        if (existing && (existing.owner !== upload.operationId || existing.parent !== parents[index])) {
+          throw new Error("Drive asset already belongs to another upload");
+        }
+        assets.set(id, { owner: upload.operationId, parent: parents[index] });
+      }
+      pages.set(upload.chapter.pagesFileId, upload.pageIds);
+    },
+    async isComplete(upload) {
+      return upload.assetIds.every((id, index) => {
+        const asset = assets.get(id);
+        const parent = index === 0 ? upload.parentId : upload.chapter.folderId;
+        return asset?.owner === upload.operationId && asset.parent === parent;
+      }) && JSON.stringify(pages.get(upload.chapter.pagesFileId)) === JSON.stringify(upload.pageIds);
+    },
+    async fenceAndTrash(upload, index) {
+      fenced.add(upload.operationId);
+      const candidates = new Set(upload.assetIds);
+      const live = transaction.catalogReferences(index);
+      for (const { id, kind } of live.values()) {
+        if (kind !== "pages-json") continue;
+        const pageIds = pages.get(id);
+        if (!pageIds || pageIds.some((pageId) => candidates.has(pageId))) return false;
+      }
+      for (const [id, { owner, parent }] of assets) {
+        if (candidates.has(parent) && !candidates.has(id)) return false;
+        if (candidates.has(id) && (owner !== upload.operationId || live.has(id))) return false;
+      }
+      for (const id of [...upload.assetIds].reverse()) {
+        if (assets.delete(id)) trashed.push(id);
+      }
+      return true;
+    },
+  };
+}
+
+test("PostgreSQL: two devices stage concurrently and only one finalizes the same revision", async (t) => {
+  const schema = await setup(t);
+  const left = connectedAdapter(schema);
+  const right = connectedAdapter(schema);
+  const drive = fakeDrive();
+  let arrivals = 0, release;
+  const bothComplete = new Promise((resolve) => { release = resolve; });
+  const gatedDrive = {
+    ...drive,
+    async isComplete(upload) {
+      const complete = await drive.isComplete(upload);
+      if (++arrivals === 2) release();
+      await bothComplete;
+      return complete;
+    },
+  };
+  const clients = [createCatalogUploads(left.store, gatedDrive), createCatalogUploads(right.store, gatedDrive)];
+  const requests = ["left", "right"].map(uploadRequest);
+  await clients[0].reserve(requests[0]);
+  await clients[1].reserve(requests[1]);
+  await Promise.all(clients.map((client, i) => client.stage(requests[i].operationId)));
+  const { revision } = await left.store.read();
+  const pending = clients.map((client, i) => client.finalize(requests[i].operationId, revision));
+  void Promise.all(pending).catch(() => release());
+  const outcomes = await Promise.allSettled(pending);
+  assert.equal(outcomes.filter(({ status }) => status === "fulfilled").length, 1);
+  const loser = outcomes.findIndex(({ status }) => status === "rejected");
+  assert.ok(outcomes[loser].reason instanceof CatalogConflict);
+  assert.notEqual(left.writeBackends.at(-1), right.writeBackends.at(-1));
+  const snapshot = await left.store.read();
+  const winner = requests[1 - loser];
+  assert.equal(snapshot.index.mangas[0].chapters[0].folderId, winner.chapter.folderId);
+  assert.equal(snapshot.uploads.find(({ operationId }) => operationId === winner.operationId).status, "committed");
+  assert.equal(await clients[loser].abort(requests[loser].operationId), "aborted");
+  assert.equal(await clients[loser].clean(requests[loser].operationId), true);
+  assert.equal(drive.assets.has(winner.pageIds[0]), true);
+});
+
+test("PostgreSQL: failed CAS after upload leaves staged IDs recoverable and fences late staging", async (t) => {
+  const { store } = connectedAdapter(await setup(t));
+  const drive = fakeDrive();
+  drive.pages.set("initial-pages", ["initial-image"]);
+  const client = createCatalogUploads(store, drive);
+  const request = uploadRequest("stale");
+  const reservation = await client.reserve(request);
+  await client.stage(request.operationId);
+  const { revision } = await store.read();
+  await createTransactionalCatalog(store).updateIndex((index) => { index.mangas[0].title = "metadata changed"; });
+  await assert.rejects(client.finalize(request.operationId, revision), CatalogConflict);
+  assert.equal(await client.clean(request.operationId), false);
+  assert.equal(await client.abort(request.operationId), "aborted");
+  assert.equal(await client.clean(request.operationId), true);
+  assert.equal(await client.clean(request.operationId), true);
+  assert.deepEqual([...drive.trashed].sort(), [...reservation.assetIds].sort());
+  await assert.rejects(client.stage(request.operationId), /no active reservation/);
+  await assert.rejects(drive.stage(reservation), /fenced/);
+  await assert.rejects(createTransactionalCatalog(store).updateIndex((index) => replaceChapter(index, "stale")),
+    /Reserved reference cannot be reused/);
+  assert.equal((await store.read()).index.mangas[0].chapters[0].folderId, "initial-folder");
+});
+
+test("PostgreSQL: replay returns the original receipt after a committed response is lost", async (t) => {
+  const schema = await setup(t);
+  const { store } = connectedAdapter(schema);
+  const drive = fakeDrive();
+  const client = createCatalogUploads(store, drive);
+  const request = uploadRequest("receipt");
+  await client.reserve(request);
+  await client.stage(request.operationId);
+  const { revision } = await store.read();
+  const writer = createCatalogUploads(connectedAdapter(schema, "lost-response").store, drive);
+  await assert.rejects(writer.finalize(request.operationId, revision), /synthetic lost acknowledgement/);
+  const committed = await store.read();
+  assert.equal(await client.abort(request.operationId), "committed");
+  assert.equal(await client.clean(request.operationId), false);
+  await assert.rejects(client.reserve({ ...request, pageIds: ["other"] }), /different upload/);
+  assert.equal((await client.reserve(request)).status, "committed");
+  assert.deepEqual(await client.finalize(request.operationId, revision), request.chapter);
+  assert.deepEqual(await store.read(), committed);
+  assert.equal(committed.retirements.length, 2);
+  assert.deepEqual(drive.trashed, []);
+});
+
+test("PostgreSQL: cleanup preserves live page references and refuses to cascade into foreign descendants", async (t) => {
+  const { store } = connectedAdapter(await setup(t));
+  const drive = fakeDrive();
+  const client = createCatalogUploads(store, drive);
+  const request = uploadRequest("guard");
+  await client.reserve(request);
+  await client.stage(request.operationId);
+  await client.abort(request.operationId);
+  drive.pages.set("initial-pages", request.pageIds);
+  assert.equal(await client.clean(request.operationId), false);
+  assert.equal(drive.assets.has(request.pageIds[0]), true);
+  drive.pages.set("initial-pages", ["initial-image"]);
+  drive.assets.set("foreign-image", { owner: "another-operation", parent: request.chapter.folderId });
+  assert.equal(await client.clean(request.operationId), false);
+  assert.deepEqual(drive.trashed, []);
+  assert.equal((await store.read()).uploads[0].status, "aborted");
 });
