@@ -1,7 +1,7 @@
 # Catalog consistency experiment (not deployable)
 
 Base: `56010fe5380cdb12280dd00bf2106bedd48fd7da`.
-No runtime routes are changed. No environment variables, network access, data import,
+No runtime routes or production environment variables are changed. No real data import,
 production migration, scheduled job, or real Drive cleanup is implemented. No new
 package dependencies. `schema.sql` is intentionally outside the migrations directory.
 
@@ -10,14 +10,42 @@ package dependencies. `schema.sql` is intentionally outside the migrations direc
 With existing repository dev dependencies installed:
 
 ```sh
-node --test tests/manga-index.test.mjs tests/manga-index-race.test.mjs
-pnpm exec tsc --noEmit
+pnpm test
 ```
 
 The seven legacy tests characterize current behavior (including defects); they are
 not assertions of desired behavior. The fourteen CAS/outbox tests load two isolated
 TypeScript modules, using an atomic in-memory query double and mock trash operation.
-They do not execute SQL in PostgreSQL. The original three tests also run.
+They do not execute SQL in PostgreSQL. The original three catalog tests also run.
+
+## Disposable PostgreSQL integration
+
+The GitHub Actions workflow starts its own PostgreSQL 17 service with synthetic
+credentials. It runs the full offline suite, the PostgreSQL integration suite,
+lint, and the Next.js build. To reproduce just the SQL tests locally, use
+a disposable Docker container and a PostgreSQL 16+ psql client:
+
+~~~sh
+docker run --rm --name manga-catalog-test \
+  -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_DB=manga_catalog_test \
+  -e POSTGRES_USER=manga_catalog_test \
+  -e POSTGRES_PASSWORD=manga_catalog_test_only postgres:17
+~~~
+
+Once PostgreSQL accepts connections, run in another terminal:
+
+~~~sh
+pnpm test:catalog:postgres
+~~~
+
+Stop the container when done. This suite does not use DATABASE_URL or inherited
+PostgreSQL credentials and has no hosted database mode. It binds parameters over
+the PostgreSQL wire protocol and uses a fresh throwaway schema per case. It checks
+two independent writers racing from the same bigint revision, atomic persistence
+of the winning catalog and retirement journal, rollback, a simulated lost response
+after a real commit, and fail-closed reads for uninitialized state. The psql adapter
+is for tests only, not a Neon HTTP conformance test.
 
 ## Chosen model
 
@@ -53,9 +81,9 @@ can avoid idle compute; automatic scheduling is optional, after safety review.
 
 ## Required before any production use
 
-1. Run the SQL on a disposable local PostgreSQL or isolated test branch with synthetic
-   data; exercise simultaneous UPDATEs, rollback, response loss, and adapter shape
-   with the installed Neon driver. Run full repository tests, typecheck, lint and build.
+1. Verify the adapter shape and failure behavior with the installed Neon HTTP
+   driver in a separately authorized, isolated test environment. The disposable
+   PostgreSQL suite verifies SQL semantics without contacting Neon.
 2. Harden all upload/metadata entrypoints: verify cover, chapter folder, pages.json and
    every page ID belong exclusively to the expected managed parent; reject reuse or
    moves of retired assets. A stale upload can otherwise target a trashed parent. Add
@@ -82,11 +110,6 @@ can avoid idle compute; automatic scheduling is optional, after safety review.
 
 ## Limitations of the evidence
 
-The original `manga-index.ts` and existing test were obtained at the pinned commit;
-local blob hashes matched the remote. This environment could not clone the complete
-repository or install its dependencies, and had no PostgreSQL executable. The SQL
-adapter was tested against an in-memory query double; it is not a database integration
-test. The source modules were separately typechecked with global TypeScript. Actual
-Drive/Neon calls, full Next build, full repository test suite, lint, and HTTP route
-integration remain unverified. Passing the offline experiment does not establish
-production data loss or production readiness.
+Passing the client tests and disposable PostgreSQL checks verifies only the
+prototype. Actual Drive/Neon calls, HTTP route integration, and production rollout
+remain out of scope. No real data was inspected or migrated by this suite.
