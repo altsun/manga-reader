@@ -93,7 +93,7 @@ export function createCatalogUploads(store: CatalogStore, drive: StagedDrive) {
     // PostgreSQL advances the revision by one when the reservation itself commits.
     const reservationOnly = upload.decisionRevision !== undefined
       && expectedRevision === upload.decisionRevision
-      && base.revision === (BigInt(upload.decisionRevision) + 1n).toString();
+      && base.revision === (BigInt(upload.decisionRevision) + BigInt(1)).toString();
     if (!reservationOnly && base.revision !== expectedRevision) throw new CatalogConflict();
     if (!await drive.isComplete(upload)) throw new Error("Staged upload is incomplete");
 
