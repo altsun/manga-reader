@@ -117,7 +117,7 @@ function txFixture() {
   let failure = null;
   const events = [], trashed = new Set();
   // Two distinct modules, each with a separate adapter, share one atomic fake database.
-  const module = () => loadTs("src/lib/catalog-transaction.ts", {}, { structuredClone });
+  const loadCatalog = () => loadTs("src/lib/catalog-transaction.ts", {}, { structuredClone });
   const sqlModule = () => loadTs("src/lib/catalog-postgres.ts");
   const query = async (text, params) => {
     if (text.startsWith("SELECT revision::text")) return [{ revision: state.revision, state: structuredClone({ index: state.index, retirements: state.retirements }) }];
@@ -131,7 +131,7 @@ function txFixture() {
     return [{ revision: state.revision }];
   };
   const make = () => {
-    const m = module(); const store = sqlModule().createPostgresCatalogStore(query);
+    const m = loadCatalog(); const store = sqlModule().createPostgresCatalogStore(query);
     return { ...m.createTransactionalCatalog(store), recover: (id, fn) => m.recoverRetirement(store, id, fn), store };
   };
   const trash = async (candidate) => { events.push(`trash:${candidate.id}`); trashed.add(candidate.id); return true; };
