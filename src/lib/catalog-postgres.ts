@@ -11,7 +11,8 @@ export function createPostgresCatalogStore(query: CatalogQuery): CatalogStore {
       const row = rows[0];
       if (typeof row.revision !== "string" || !/^\d+$/.test(row.revision)) throw new Error("Invalid catalog revision");
       const state = row.state as CatalogState | undefined;
-      if (!state || state.index?.version !== 1 || !Array.isArray(state.index.mangas) || !Array.isArray(state.retirements)) {
+      if (!state || state.index?.version !== 1 || !Array.isArray(state.index.mangas) || !Array.isArray(state.retirements)
+          || (state.uploads !== undefined && !Array.isArray(state.uploads))) {
         throw new Error("Invalid catalog state");
       }
       return { ...state, revision: row.revision };

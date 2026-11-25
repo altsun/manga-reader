@@ -44,7 +44,8 @@ PostgreSQL credentials and has no hosted database mode. It binds parameters over
 the PostgreSQL wire protocol and uses a fresh throwaway schema per case. It checks
 two independent writers racing from the same bigint revision, atomic persistence
 of the winning catalog and retirement journal, rollback, a simulated lost response
-after a real commit, and fail-closed reads for uninitialized state. The psql adapter
+after a real commit, and fail-closed reads for uninitialized state. The same suite
+exercises reservation, finalization and cleanup with an in-memory Drive double. The psql adapter
 is for tests only, not a Neon HTTP conformance test.
 
 ## Chosen model
@@ -79,6 +80,38 @@ normalized manga/chapter tables and a separate outbox with atomic transactions.
 No cron is required for this prototype. A future explicit bounded admin cleanup
 can avoid idle compute; automatic scheduling is optional, after safety review.
 
+## Chapter upload reservations
+
+The experiment accepts one operation ID and a manifest of preallocated Drive IDs
+for the chapter folder, pages.json and each page. It persists the reservation
+before staging. Reusing the operation ID with a different manifest fails. The
+same manifest can be looked up after an uncertain reservation response. Stage
+writes are idempotent by operation ID. Finalization checks the staged manifest,
+then commits the chapter, retirements and operation receipt with one revision CAS.
+A replay of a committed operation returns its original chapter receipt, even if
+the caller supplies the old revision. Existing rows without uploads remain valid.
+
+Pass the revision from the catalog snapshot used to decide which chapter to
+replace to both `reserve` and `finalize`. Reservation checks and records that
+revision before advancing it. Finalization accepts the original revision when
+only that reservation has advanced it. On conflict, review the new snapshot
+before supplying its revision, or explicitly abort an existing reservation.
+A finalization conflict leaves the reservation and staged assets intact. After
+an uncertain finalization, retry the same operation ID to recover its receipt.
+Abort and finalize compete for the same CAS; a committed operation cannot be
+aborted. Abandoned uploads require an explicit abort in this experiment.
+
+Cleanup only considers aborted reservations. The Drive double fences late writes
+and checks the manifest against current catalog references, pages.json contents,
+ownership and folder children before deleting. An unreadable page list or a
+foreign child defers cleanup. The catalog blocks reserved asset IDs from being
+introduced by other prototype writes, including after cleanup. The Drive adapter
+contract relies on immutable page manifests and exclusive ownership, including
+between the safety check and deletion. Cleanup is retryable after a lost response
+or a conflicting database acknowledgement. The operation record is retained as
+both a receipt and an asset-ID tombstone. No scheduled expiration or Drive
+implementation is supplied.
+
 ## Required before any production use
 
 1. Verify the adapter shape and failure behavior with the installed Neon HTTP
@@ -86,10 +119,9 @@ can avoid idle compute; automatic scheduling is optional, after safety review.
    PostgreSQL suite verifies SQL semantics without contacting Neon.
 2. Harden all upload/metadata entrypoints: verify cover, chapter folder, pages.json and
    every page ID belong exclusively to the expected managed parent; reject reuse or
-   moves of retired assets. A stale upload can otherwise target a trashed parent. Add
-   persisted upload reservations, idempotent finalization, and operation IDs. Track
-   staged/orphan assets from failed CAS or aborted upload separately; the journal only
-   covers assets that were previously referenced by a committed catalog.
+   moves of retired assets. A stale upload can otherwise target a trashed parent. Extend
+   the chapter reservation protocol to the remaining entrypoints and define a
+   production expiry policy for abandoned operations.
 3. Implement a safe worker (not included). Verify actual Drive ancestry/ownership,
    page references, active upload reservations and reader/cache grace periods; ensure
    these invariants cannot change between verification and trash. Verify parent trash

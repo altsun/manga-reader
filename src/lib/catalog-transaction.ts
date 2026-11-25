@@ -1,3 +1,4 @@
+import type { UploadReservation } from "./catalog-upload";
 import type { MangaIndex } from "./types";
 
 /** Offline prototype: intentionally NOT wired to any route or Drive client. */
@@ -7,7 +8,7 @@ export type CatalogReference = {
   parentId: string | null;
 };
 export type Retirement = CatalogReference & { retiredAt: string; cleanedAt: string | null };
-export type CatalogState = { index: MangaIndex; retirements: Retirement[] };
+export type CatalogState = { index: MangaIndex; retirements: Retirement[]; uploads?: UploadReservation[] };
 export type CatalogSnapshot = CatalogState & { revision: string };
 export interface CatalogStore {
   read(): Promise<CatalogSnapshot>;
@@ -19,7 +20,7 @@ export class CatalogConflict extends Error {
   constructor() { super("Catalog changed; reload and reconcile before retrying"); this.name = "CatalogConflict"; }
 }
 
-function references(index: MangaIndex): Map<string, CatalogReference> {
+export function catalogReferences(index: MangaIndex): Map<string, CatalogReference> {
   const refs = new Map<string, CatalogReference>();
   function add(id: string, kind: CatalogReference["kind"], parentId: string | null) {
     if (!id || refs.has(id)) throw new Error(`Invalid or duplicate catalog reference: ${id}`);
@@ -36,31 +37,40 @@ function references(index: MangaIndex): Map<string, CatalogReference> {
   return refs;
 }
 
+export function prepareCatalogUpdate(base: CatalogSnapshot, index: MangaIndex, operationId?: string): CatalogState {
+  const before = catalogReferences(base.index);
+  const after = catalogReferences(index);
+  const retired = new Set(base.retirements.map((item) => item.id));
+  const reserved = new Set((base.uploads ?? [])
+    .filter((upload) => upload.operationId !== operationId)
+    .flatMap(({ assetIds }) => assetIds));
+  for (const [id, ref] of after) {
+    if (!before.has(id) && reserved.has(id)) throw new Error(`Reserved reference cannot be reused: ${id}`);
+    if (retired.has(id)) throw new Error(`Retired reference cannot be reused: ${id}`);
+    const old = before.get(id);
+    if (old && (old.kind !== ref.kind || old.parentId !== ref.parentId)) {
+      throw new Error(`Reference cannot change ownership: ${id}`);
+    }
+  }
+  const now = new Date().toISOString();
+  index.updatedAt = now;
+  index.mangas.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  for (const manga of index.mangas) manga.chapters.sort((a, b) => a.number - b.number);
+  const removed = [...before.values()].filter(({ id }) => !after.has(id));
+  const retirements = [...base.retirements, ...removed.map((ref) => ({ ...ref, retiredAt: now, cleanedAt: null }))];
+  return { index, retirements, uploads: base.uploads };
+}
+
 /** Use a fresh snapshot for each operation. Never replay a callback with Drive side effects. */
 export function createTransactionalCatalog(store: CatalogStore) {
   return {
     async readIndexFresh(): Promise<MangaIndex> { return (await store.read()).index; },
     async updateIndex<T>(mutate: (index: MangaIndex) => T | Promise<T>): Promise<T> {
       const base = await store.read();
-      const before = references(base.index);
       const index = structuredClone(base.index);
       const result = await mutate(index);
-      const after = references(index);
-      const retired = new Set(base.retirements.map((item) => item.id));
-      for (const [id, ref] of after) {
-        if (retired.has(id)) throw new Error(`Retired reference cannot be reused: ${id}`);
-        const old = before.get(id);
-        if (old && (old.kind !== ref.kind || old.parentId !== ref.parentId)) {
-          throw new Error(`Reference cannot change ownership: ${id}`);
-        }
-      }
-      const now = new Date().toISOString();
-      index.updatedAt = now;
-      index.mangas.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      for (const manga of index.mangas) manga.chapters.sort((a, b) => a.number - b.number);
-      const removed = [...before.values()].filter(({ id }) => !after.has(id));
-      const retirements = [...base.retirements, ...removed.map((ref) => ({ ...ref, retiredAt: now, cleanedAt: null }))];
-      if (!await store.compareAndSwap(base.revision, { index, retirements })) throw new CatalogConflict();
+      const next = prepareCatalogUpdate(base, index);
+      if (!await store.compareAndSwap(base.revision, next)) throw new CatalogConflict();
       // The committed journal is recoverable even if this function immediately dies.
       // No cache invalidation or external cleanup here: integration is deliberately separate.
       return result;
@@ -84,9 +94,11 @@ export async function recoverRetirement(
   const candidate = base.retirements.find((item) => item.id === id);
   if (!candidate) return "missing";
   if (candidate.cleanedAt) return "done";
-  if (references(base.index).has(id)) throw new Error(`Retirement still referenced: ${id}`);
+  if (catalogReferences(base.index).has(id)) throw new Error(`Retirement still referenced: ${id}`);
+  if (base.uploads?.some((upload) =>
+    (upload.status === "reserved" || upload.status === "aborted") && upload.parentId === id)) return "deferred";
   if (!await reviewAndTrash(candidate, base.index)) return "deferred";
   // If another update wins here, retry recovery later, not the catalog mutation.
   const retirements = base.retirements.map((item) => item.id === id ? { ...item, cleanedAt: new Date().toISOString() } : item);
-  return await store.compareAndSwap(base.revision, { index: base.index, retirements }) ? "done" : "pending";
+  return await store.compareAndSwap(base.revision, { index: base.index, retirements, uploads: base.uploads }) ? "done" : "pending";
 }
