@@ -10,6 +10,7 @@ type UploadRequest = {
 };
 
 export type UploadReservation = UploadRequest & {
+  decisionRevision?: string;
   parentId: string;
   assetIds: string[];
   status: "reserved" | "committed" | "aborted" | "cleaned";
@@ -45,7 +46,7 @@ export function createCatalogUploads(store: CatalogStore, drive: StagedDrive) {
     return base.uploads?.find((upload) => upload.operationId === operationId);
   }
 
-  async function reserve(request: UploadRequest): Promise<UploadReservation> {
+  async function reserve(request: UploadRequest, decisionRevision: string): Promise<UploadReservation> {
     const { operationId, mangaSlug, chapter, pageIds } = structuredClone(request);
     const assetIds = [chapter.folderId, chapter.pagesFileId, ...pageIds];
     if (!operationId.trim() || !pageIds.length || pageIds.length !== chapter.pageCount
@@ -60,6 +61,7 @@ export function createCatalogUploads(store: CatalogStore, drive: StagedDrive) {
       }
       return existing;
     }
+    if (base.revision !== decisionRevision) throw new CatalogConflict();
     const parent = base.index.mangas.find(({ slug }) => slug === mangaSlug);
     if (!parent) throw new Error("Upload target does not exist");
     const unavailable = new Set([
@@ -69,7 +71,8 @@ export function createCatalogUploads(store: CatalogStore, drive: StagedDrive) {
     ]);
     if (assetIds.some((id) => unavailable.has(id))) throw new Error("Upload asset ID already in use");
     const upload: UploadReservation = {
-      operationId, mangaSlug, chapter, pageIds, parentId: parent.folderId, assetIds, status: "reserved",
+      operationId, mangaSlug, chapter, pageIds, decisionRevision,
+      parentId: parent.folderId, assetIds, status: "reserved",
     };
     if (!await store.compareAndSwap(base.revision, stateWithUpload(base, upload))) throw new CatalogConflict();
     return upload;
@@ -87,7 +90,11 @@ export function createCatalogUploads(store: CatalogStore, drive: StagedDrive) {
     const upload = find(base, operationId);
     if (upload?.status === "committed") return upload.chapter;
     if (upload?.status !== "reserved") throw new Error("Operation has no active reservation");
-    if (base.revision !== expectedRevision) throw new CatalogConflict();
+    // PostgreSQL advances the revision by one when the reservation itself commits.
+    const reservationOnly = upload.decisionRevision !== undefined
+      && expectedRevision === upload.decisionRevision
+      && base.revision === (BigInt(upload.decisionRevision) + 1n).toString();
+    if (!reservationOnly && base.revision !== expectedRevision) throw new CatalogConflict();
     if (!await drive.isComplete(upload)) throw new Error("Staged upload is incomplete");
 
     const index = structuredClone(base.index);

@@ -253,8 +253,9 @@ test("PostgreSQL: two devices stage concurrently and only one finalizes the same
   };
   const clients = [createCatalogUploads(left.store, gatedDrive), createCatalogUploads(right.store, gatedDrive)];
   const requests = ["left", "right"].map(uploadRequest);
-  await clients[0].reserve(requests[0]);
-  await clients[1].reserve(requests[1]);
+  await clients[0].reserve(requests[0], initialRevision);
+  const firstReservation = await right.store.read();
+  await clients[1].reserve(requests[1], firstReservation.revision);
   await Promise.all(clients.map((client, i) => client.stage(requests[i].operationId)));
   const { revision } = await left.store.read();
   const pending = clients.map((client, i) => client.finalize(requests[i].operationId, revision));
@@ -273,17 +274,27 @@ test("PostgreSQL: two devices stage concurrently and only one finalizes the same
   assert.equal(drive.assets.has(winner.pageIds[0]), true);
 });
 
+test("PostgreSQL: reservation rejects a chapter decision made before a competing edit", async (t) => {
+  const { store } = connectedAdapter(await setup(t));
+  const client = createCatalogUploads(store, fakeDrive());
+  const request = uploadRequest("stale-decision");
+
+  await createTransactionalCatalog(store).updateIndex((index) => replaceChapter(index, "competing"));
+  const edited = await store.read();
+  await assert.rejects(client.reserve(request, initialRevision), CatalogConflict);
+  assert.deepEqual(await store.read(), edited);
+});
+
 test("PostgreSQL: failed CAS after upload leaves staged IDs recoverable and fences late staging", async (t) => {
   const { store } = connectedAdapter(await setup(t));
   const drive = fakeDrive();
   drive.pages.set("initial-pages", ["initial-image"]);
   const client = createCatalogUploads(store, drive);
   const request = uploadRequest("stale");
-  const reservation = await client.reserve(request);
+  const reservation = await client.reserve(request, initialRevision);
   await client.stage(request.operationId);
-  const { revision } = await store.read();
   await createTransactionalCatalog(store).updateIndex((index) => { index.mangas[0].title = "metadata changed"; });
-  await assert.rejects(client.finalize(request.operationId, revision), CatalogConflict);
+  await assert.rejects(client.finalize(request.operationId, initialRevision), CatalogConflict);
   assert.equal(await client.clean(request.operationId), false);
   assert.equal(await client.abort(request.operationId), "aborted");
   assert.equal(await client.clean(request.operationId), true);
@@ -302,17 +313,16 @@ test("PostgreSQL: replay returns the original receipt after a committed response
   const drive = fakeDrive();
   const client = createCatalogUploads(store, drive);
   const request = uploadRequest("receipt");
-  await client.reserve(request);
+  await client.reserve(request, initialRevision);
   await client.stage(request.operationId);
-  const { revision } = await store.read();
   const writer = createCatalogUploads(connectedAdapter(schema, "lost-response").store, drive);
-  await assert.rejects(writer.finalize(request.operationId, revision), /synthetic lost acknowledgement/);
+  await assert.rejects(writer.finalize(request.operationId, initialRevision), /synthetic lost acknowledgement/);
   const committed = await store.read();
   assert.equal(await client.abort(request.operationId), "committed");
   assert.equal(await client.clean(request.operationId), false);
-  await assert.rejects(client.reserve({ ...request, pageIds: ["other"] }), /different upload/);
-  assert.equal((await client.reserve(request)).status, "committed");
-  assert.deepEqual(await client.finalize(request.operationId, revision), request.chapter);
+  await assert.rejects(client.reserve({ ...request, pageIds: ["other"] }, initialRevision), /different upload/);
+  assert.equal((await client.reserve(request, initialRevision)).status, "committed");
+  assert.deepEqual(await client.finalize(request.operationId, initialRevision), request.chapter);
   assert.deepEqual(await store.read(), committed);
   assert.equal(committed.retirements.length, 2);
   assert.deepEqual(drive.trashed, []);
@@ -323,7 +333,7 @@ test("PostgreSQL: cleanup preserves live page references and refuses to cascade 
   const drive = fakeDrive();
   const client = createCatalogUploads(store, drive);
   const request = uploadRequest("guard");
-  await client.reserve(request);
+  await client.reserve(request, initialRevision);
   await client.stage(request.operationId);
   await client.abort(request.operationId);
   drive.pages.set("initial-pages", request.pageIds);

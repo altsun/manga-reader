@@ -92,9 +92,11 @@ A replay of a committed operation returns its original chapter receipt, even if
 the caller supplies the old revision. Existing rows without uploads remain valid.
 
 Pass the revision from the catalog snapshot used to decide which chapter to
-replace. Reservation and cleanup writes also advance the revision. On conflict,
-review the new snapshot before supplying a new revision, or explicitly abort the
-operation. A CAS conflict leaves the reservation and staged assets intact. After
+replace to both `reserve` and `finalize`. Reservation checks and records that
+revision before advancing it. Finalization accepts the original revision when
+only that reservation has advanced it. On conflict, review the new snapshot
+before supplying its revision, or explicitly abort an existing reservation.
+A finalization conflict leaves the reservation and staged assets intact. After
 an uncertain finalization, retry the same operation ID to recover its receipt.
 Abort and finalize compete for the same CAS; a committed operation cannot be
 aborted. Abandoned uploads require an explicit abort in this experiment.
