@@ -48,6 +48,87 @@ after a real commit, and fail-closed reads for uninitialized state. The same sui
 exercises reservation, finalization and cleanup with an in-memory Drive double. The psql adapter
 is for tests only, not a Neon HTTP conformance test.
 
+## Neon HTTP contract tests (offline)
+
+```sh
+pnpm test:catalog:neon-http
+```
+
+The experiment's adapter calls the installed `neon().query()` with a fresh
+client deadline per request. Tests intercept the driver's HTTP fetch using
+a synthetic `.invalid` URL. They check the SQL and ordered bind parameters,
+JSONB decoding, exact bigint revision strings, the zero-row CAS result, and
+timeout propagation without an automatic retry. In the lost-response case,
+the mock records the committed state before throwing. Replaying finalization
+with the same operation ID returns the persisted receipt without another write.
+Treat either transport failure as an unknown outcome until a read reconciles it.
+
+| Check | What it verifies |
+| --- | --- |
+| Offline Neon HTTP | Request serialization, parameter order, response decoding and client behavior with simulated HTTP results. Executes no SQL. |
+| Disposable PostgreSQL via psql | Real casts, binding, atomicity, isolation and competing CAS writes. The lost acknowledgement is injected after a real commit. |
+| Authorized isolated Neon branch | Real HTTPS endpoint and authentication, Neon proxy response shapes, hosted PostgreSQL execution, and behavior under observed network or compute delays. A synthetic dropped response does not establish how Neon handles a genuine dropped connection or cancellation. |
+
+### Smoke test on an isolated Neon branch
+
+Run only after authorization. Create a disposable branch from a non-production
+project with synthetic data, and create an empty database and branch-specific
+test role with permission to create the experimental table. Verify the branch,
+endpoint and database in the Neon console before connecting. Use the direct
+connection string from that branch. Set `CATALOG_NEON_TEST_URL` for this process
+from your approved secret source. Do not copy production settings or use
+`DATABASE_URL`. From the repository root, with dependencies installed:
+
+```sh
+node --input-type=module <<'JS'
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createNeonCatalogQuery } from "./experiments/catalog/neon-http.mjs";
+import { loadTs } from "./tests/load-ts.mjs";
+
+const url = process.env.CATALOG_NEON_TEST_URL;
+assert.ok(url, "Set CATALOG_NEON_TEST_URL to the disposable branch database");
+const query = createNeonCatalogQuery(url);
+const { createPostgresCatalogStore } = loadTs("src/lib/catalog-postgres.ts");
+const store = createPostgresCatalogStore(query);
+const revision = "9007199254740993";
+const state = {
+  index: { version: 1, updatedAt: "2026-01-01T00:00:00Z", mangas: [{
+    slug: "synthetic", title: "Chương 'mới' 第二", chapters: [],
+  }] },
+  retirements: [],
+};
+await query(readFileSync("experiments/catalog/schema.sql", "utf8"), []);
+await query(
+  "INSERT INTO manga_catalog_experiment (revision, state) VALUES ($1::bigint, $2::jsonb)",
+  [revision, JSON.stringify(state)],
+);
+assert.deepEqual({ ...await store.read() }, { ...state, revision });
+const left = structuredClone(state);
+const right = structuredClone(state);
+left.index.mangas[0].title += " A";
+right.index.mangas[0].title += " B";
+const results = await Promise.all([
+  store.compareAndSwap(revision, left),
+  createPostgresCatalogStore(createNeonCatalogQuery(url)).compareAndSwap(revision, right),
+]);
+assert.equal(results.filter(Boolean).length, 1);
+assert.deepEqual({ ...await store.read() }, {
+  ...(results[0] ? left : right), revision: "9007199254740994",
+});
+console.log("Neon HTTP smoke test passed");
+JS
+```
+
+To test the client deadline against the live endpoint, issue a read-only
+`SELECT pg_sleep(3)` through an adapter configured with a 1000 ms timeout and
+inspect the error and elapsed time. A client timeout does not confirm server
+cancellation. To test recovery after a known commit, use a local fetch wrapper
+that awaits the real successful UPDATE response, consumes its body, then throws
+before returning it to the driver. Read back through an unwrapped client and
+verify the expected revision and state. This deliberately injects the response
+loss locally. Delete the disposable branch and clear the test URL after testing.
+
 ## Chosen model
 
 Keep Drive image bytes and immutable `pages.json` unchanged. Use a single PostgreSQL
