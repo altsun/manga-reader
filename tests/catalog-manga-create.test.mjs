@@ -65,11 +65,27 @@ function fixture() {
   };
   return {
     store, drive, folders, creates: () => creates,
-    first: createCatalogMangaCreations(store, drive), second: createCatalogMangaCreations(store, drive),
+    first: createCatalogMangaCreations(store, drive, "root"),
+    second: createCatalogMangaCreations(store, drive, "root"),
     loseAck: () => { loseAck = true; },
     beforeVerify: (hook) => { beforeVerify = hook; },
   };
 }
+
+test("manga reservation rejects a managed folder as its parent", async () => {
+  const { store, first, creates } = fixture();
+  await first.reserve(request, initialRevision);
+  await first.stage(request.operationId);
+  await first.finalize(request.operationId, initialRevision);
+  const revision = (await store.read()).revision;
+  const nested = {
+    ...request, operationId: "nested", parentId: request.folderId, folderId: "nested-folder", slug: "nested",
+  };
+  await assert.rejects(first.reserve(nested, revision), /configured catalog root/);
+  await assert.rejects(first.stage(nested.operationId), /no active reservation/);
+  assert.equal((await store.read()).revision, revision);
+  assert.equal(creates(), 1);
+});
 
 test("competing operations reserve a slug once and create one folder", async () => {
   const { store, first, second, creates } = fixture();

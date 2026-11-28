@@ -31,7 +31,12 @@ function assertSlugAvailable(index: MangaIndex, slug: string) {
   if (index.mangas.some((manga) => manga.slug === slug)) throw new Error(`Manga slug already exists: ${slug}`);
 }
 
-export function createCatalogMangaCreations(store: CatalogStore, drive: ReservationDrive<MangaCreationReservation>) {
+export function createCatalogMangaCreations(
+  store: CatalogStore,
+  drive: ReservationDrive<MangaCreationReservation>,
+  catalogRootId: string,
+) {
+  if (!catalogRootId.trim()) throw new Error("Catalog root ID is required");
   const { find, ...lifecycle } = createReservationLifecycle(
     store,
     drive,
@@ -48,6 +53,7 @@ export function createCatalogMangaCreations(store: CatalogStore, drive: Reservat
     if ([operationId, parentId, folderId, slug, title].some((value) => !value.trim()) || parentId === folderId) {
       throw new Error("Invalid manga creation manifest");
     }
+    if (parentId !== catalogRootId) throw new Error("Manga parent must be the configured catalog root");
     const metadata = { folderId, slug, title, aliases, description, genres };
     const base = await store.read();
     const existing = find(base, operationId);
