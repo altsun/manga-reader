@@ -193,6 +193,26 @@ or a conflicting database acknowledgement. The operation record is retained as
 both a receipt and an asset-ID tombstone. No scheduled expiration or Drive
 implementation is supplied.
 
+## Manga creation reservations
+
+`createCatalogMangaCreations` shares the operation journal, revision CAS,
+and cleanup lifecycle with chapter uploads. Reserve the slug and a preallocated
+folder ID under the intended root before staging. The caller must reuse the
+same operation ID and manifest on retry. Active reservations block competing
+requests for the same slug, and finalization checks the slug again against the
+current catalog. Catalog insertion and the receipt commit together. After a lost
+response, replay finalization to recover the receipt even with the old revision.
+
+A revision conflict leaves the staged folder reserved. Reconcile against a
+fresh snapshot before retrying, or abort and run cleanup. The injected Drive
+adapter must verify ownership and ancestry and fence late writes before trashing
+a folder. The tests use a fake Drive, including a foreign-child case that defers
+cleanup. The folder ID remains tombstoned after cleanup. The production route
+does not use this prototype.
+
+Run the focused suite with `node --test tests/catalog-manga-create.test.mjs`.
+It also runs in the default test suite.
+
 ## Required before any production use
 
 1. Verify the adapter shape and failure behavior with the installed Neon HTTP
@@ -201,7 +221,7 @@ implementation is supplied.
 2. Harden all upload/metadata entrypoints: verify cover, chapter folder, pages.json and
    every page ID belong exclusively to the expected managed parent; reject reuse or
    moves of retired assets. A stale upload can otherwise target a trashed parent. Extend
-   the chapter reservation protocol to the remaining entrypoints and define a
+   the reservation protocol to the remaining entrypoints and define a
    production expiry policy for abandoned operations.
 3. Implement a safe worker (not included). Verify actual Drive ancestry/ownership,
    page references, active upload reservations and reader/cache grace periods; ensure
