@@ -37,9 +37,24 @@ export function createCatalogMangaCreations(
   catalogRootId: string,
 ) {
   if (!catalogRootId.trim()) throw new Error("Catalog root ID is required");
-  const { find, ...lifecycle } = createReservationLifecycle(
+  function assertCatalogRoot(parentId: string) {
+    if (parentId !== catalogRootId) throw new Error("Manga parent must be the configured catalog root");
+  }
+
+  const { find, ...lifecycle } = createReservationLifecycle<MangaCreationReservation, Manga>(
     store,
-    drive,
+    {
+      async stage(reservation) {
+        assertCatalogRoot(reservation.parentId);
+        await drive.stage(reservation);
+      },
+      async isComplete(reservation) {
+        assertCatalogRoot(reservation.parentId);
+        return drive.isComplete(reservation);
+      },
+      // An aborted reservation can still be cleaned up under its original parent.
+      fenceAndTrash: (reservation, live) => drive.fenceAndTrash(reservation, live),
+    },
     (reservation): reservation is MangaCreationReservation => "kind" in reservation && reservation.kind === "manga-create",
     (index, { manga }) => {
       assertSlugAvailable(index, manga.slug);
@@ -53,7 +68,7 @@ export function createCatalogMangaCreations(
     if ([operationId, parentId, folderId, slug, title].some((value) => !value.trim()) || parentId === folderId) {
       throw new Error("Invalid manga creation manifest");
     }
-    if (parentId !== catalogRootId) throw new Error("Manga parent must be the configured catalog root");
+    assertCatalogRoot(parentId);
     const metadata = { folderId, slug, title, aliases, description, genres };
     const base = await store.read();
     const existing = find(base, operationId);

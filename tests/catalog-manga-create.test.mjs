@@ -87,6 +87,21 @@ test("manga reservation rejects a managed folder as its parent", async () => {
   assert.equal(creates(), 1);
 });
 
+test("a changed root blocks staging and finalizing a stored reservation", async () => {
+  const { store, drive, first, folders, creates } = fixture();
+  await first.reserve(request, initialRevision);
+  const moved = createCatalogMangaCreations(store, drive, "new-root");
+  await assert.rejects(moved.stage(request.operationId), /configured catalog root/);
+  assert.equal(creates(), 0);
+
+  await first.stage(request.operationId);
+  await assert.rejects(moved.finalize(request.operationId, initialRevision), /configured catalog root/);
+  assert.equal((await store.read()).index.mangas.length, 0);
+  assert.equal(await moved.abort(request.operationId), "aborted");
+  assert.equal(await moved.clean(request.operationId), true);
+  assert.equal(folders.has(request.folderId), false);
+});
+
 test("competing operations reserve a slug once and create one folder", async () => {
   const { store, first, second, creates } = fixture();
   const other = { ...request, operationId: "create-2", folderId: "folder-2" };

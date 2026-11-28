@@ -198,9 +198,10 @@ implementation is supplied.
 `createCatalogMangaCreations` shares the operation journal, revision CAS,
 and cleanup lifecycle with chapter uploads. Reserve the slug and a preallocated
 folder ID under the configured catalog root before staging. The creation client
-receives the root ID from trusted configuration and rejects any other parent.
-The caller must reuse the
-same operation ID and manifest on retry. Active reservations block competing
+receives the root ID from trusted configuration and checks the parent at
+reservation, staging, and finalization. A reservation under an old root can still
+be aborted and cleaned up. The caller must reuse the same operation ID and
+manifest on retry. Active reservations block competing
 requests for the same slug, and finalization checks the slug again against the
 current catalog. Catalog insertion and the receipt commit together. After a lost
 response, replay finalization to recover the receipt even with the old revision.
