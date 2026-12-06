@@ -1,0 +1,8 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      # Dependabot's "daily" interval skips weekends. Cron covers all seven days.
+      interval: "cron"
+      cronjob: "0 1 * * *"
