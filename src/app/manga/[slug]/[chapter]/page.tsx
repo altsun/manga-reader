@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getChapter, getChapterPages } from "@/lib/manga-index";
 import { chapterLabel, imageUrl } from "@/lib/slug";
-import { ChapterNav } from "./ChapterNav";
+import { ChapterNav, ChapterImage } from "./ChapterNav";
 import { ReaderEffects } from "./ReaderEffects";
 import { chapterLanguage, languageChapters, LANGUAGE_LABELS } from "@/lib/languages";
 
@@ -41,8 +41,8 @@ export default async function ChapterPage({ params }: Props) {
       manga={{ slug: manga.slug, title: manga.title }}
       current={chapter.slug}
       language={language}
-      translations={manga.chapters.filter((c) => c.number === chapter.number).map((c) => ({ slug: c.slug, label: LANGUAGE_LABELS[chapterLanguage(c)] }))}
-      chapters={languageChapters(manga.chapters, language).map((c) => ({ slug: c.slug, label: chapterLabel(c) }))}
+      translations={manga.chapters.filter((c) => c.number === chapter.number).map((c) => ({ slug: c.slug, language: chapterLanguage(c) }))}
+      chapters={languageChapters(manga.chapters, language).map((c) => ({ slug: c.slug, number: c.number, title: c.title }))}
       prev={prev?.slug}
       next={next?.slug}
     />
@@ -54,13 +54,12 @@ export default async function ChapterPage({ params }: Props) {
       {/* Cuộn dọc liên tục: không khoảng cách giữa các trang, width/height giữ chỗ để không nhảy layout. */}
       <div className="mx-auto flex max-w-3xl flex-col">
         {pages.map((page, i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <ChapterImage
             key={page.id}
             src={imageUrl(page.id)}
             width={page.w}
             height={page.h}
-            alt={`Trang ${i + 1}`}
+            pageNumber={i + 1}
             loading={i < 3 ? "eager" : "lazy"}
             decoding="async"
             className="block h-auto w-full bg-surface"

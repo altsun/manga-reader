@@ -1,3 +1,4 @@
+import { UiText } from "@/components/UiLanguage";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Cover } from "@/components/Cover";
@@ -14,10 +15,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   if (!email) {
     return (
       <div className="mx-auto flex max-w-sm flex-col items-center gap-4 px-4 py-20 text-center">
-        <h1 className="text-xl font-bold">Đăng nhập quản lý</h1>
+        <h1 className="text-xl font-bold"><UiText vi="Đăng nhập quản lý" en="Admin sign-in" /></h1>
         {typeof error === "string" && <p className="text-sm text-accent">{error}</p>}
         <a href="/api/auth/login" className="btn-primary">
-          Đăng nhập bằng Google
+          <UiText vi="Đăng nhập bằng Google" en="Sign in with Google" />
         </a>
       </div>
     );
@@ -28,10 +29,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Quản lý truyện</h1>
+        <h1 className="text-2xl font-bold"><UiText vi="Quản lý truyện" en="Manage manga" /></h1>
         <form action="/api/auth/logout" method="post" className="flex items-center gap-3 text-sm text-muted">
           <span className="hidden sm:inline">{email}</span>
-          <button className="btn-ghost">Đăng xuất</button>
+          <button className="btn-ghost"><UiText vi="Đăng xuất" en="Sign out" /></button>
         </form>
       </div>
 
@@ -44,12 +45,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
               <Cover fileId={manga.coverFileId} title="" className="w-12 shrink-0" />
               <div className="min-w-0">
                 <p className="truncate font-medium">{manga.title}</p>
-                <p className="text-sm text-muted">{manga.chapters.length} chương</p>
+                <p className="text-sm text-muted"><UiText vi="Số chương:" en="Chapters:" /> {manga.chapters.length}</p>
               </div>
             </Link>
           </li>
         ))}
-        {mangas.length === 0 && <li className="p-6 text-center text-muted">Chưa có truyện nào.</li>}
+        {mangas.length === 0 && <li className="p-6 text-center text-muted"><UiText vi="Chưa có truyện nào." en="No manga yet." /></li>}
       </ul>
     </div>
   );

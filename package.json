@@ -11,7 +11,7 @@
     "test:production": "next build && node --test tests/manga-page.production.test.mjs",
     "test:catalog:neon-http": "node --test tests/catalog-neon-http.contract.test.mjs",
     "test:catalog:postgres": "node --test tests/catalog-postgres.integration.test.mjs",
-    "test": "node --test tests/mangadex.test.mjs tests/languages.test.mjs tests/manga-titles.test.mjs tests/manga-index.test.mjs tests/manga-index-race.test.mjs tests/catalog-manga-create.test.mjs tests/public-fetch.test.mjs tests/upload.test.mjs tests/truyenvn.test.mjs tests/image-proxy.test.mjs tests/chapter-page.test.mjs"
+    "test": "node --test tests/mangadex.test.mjs tests/languages.test.mjs tests/manga-titles.test.mjs tests/manga-index.test.mjs tests/manga-index-race.test.mjs tests/catalog-manga-create.test.mjs tests/public-fetch.test.mjs tests/upload.test.mjs tests/truyenvn.test.mjs tests/image-proxy.test.mjs tests/chapter-page.test.mjs tests/ui-locale.test.mjs"
   },
   "dependencies": {
     "@neon/config": "^1.14.6",

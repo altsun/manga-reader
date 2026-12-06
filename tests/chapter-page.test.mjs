@@ -30,7 +30,7 @@ function fixture(rejectedId) {
       languageChapters: chapters => chapters,
       LANGUAGE_LABELS: { vi: "Tiếng Việt" },
     },
-    "./ChapterNav": { ChapterNav: "ChapterNav" },
+    "./ChapterNav": { ChapterNav: "ChapterNav", ChapterImage: "img" },
     "./ReaderEffects": { ReaderEffects: "ReaderEffects" },
   }, { console: { warn() {} } });
   return { page: chapter.default, reads };

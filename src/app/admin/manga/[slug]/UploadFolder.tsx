@@ -1,10 +1,13 @@
 "use client";
 
+import { uiChapterLabel } from "@/lib/ui-locale";
+import { useUiLanguage } from "@/components/UiLanguage";
+
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { collectImageFiles, isUploadable } from "@/lib/client/process-images";
 import { CHAPTER_CONCURRENCY, runPool, uploadChapter } from "@/lib/client/upload";
-import { chapterLabel, chapterSlug, parseChapterName } from "@/lib/slug";
+import { chapterSlug, parseChapterName } from "@/lib/slug";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { languageChapters } from "@/lib/languages";
 import type { Chapter, ChapterLanguage } from "@/lib/types";
@@ -65,6 +68,7 @@ async function readEntry(entry: FileSystemEntry, parent: string[]): Promise<Entr
 }
 
 export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapters: Chapter[] }) {
+  const { locale, t } = useUiLanguage();
   const router = useRouter();
   const [language, setLanguage] = useState<ChapterLanguage>("vi");
   const [groups, setGroups] = useState<Group[]>([]);
@@ -83,11 +87,11 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
     if (slug) seen.add(slug);
     const skip =
       slug === null
-        ? "Không đọc được số chương"
+        ? t("Không đọc được số chương", "Could not read the chapter number")
         : duplicate
-          ? "Trùng số chương"
+          ? t("Trùng số chương", "Duplicate chapter number")
           : existing.has(slug) && !overwrite && statuses[group.name]?.kind !== "done"
-            ? "Đã có"
+            ? t("Đã có", "Already exists")
             : null;
     return { group, skip };
   });
@@ -106,7 +110,7 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
     setStatuses({});
     setMessage(
       next.length === 0
-        ? { tone: "error", text: "Không tìm thấy thư mục con nào chứa ảnh." }
+        ? { tone: "error", text: t("Không tìm thấy thư mục con nào chứa ảnh.", "No subfolders containing images were found.") }
         : null,
     );
   }
@@ -123,7 +127,7 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
     const roots = Array.from(e.dataTransfer.items, (item) => item.webkitGetAsEntry()).filter(
       (entry): entry is FileSystemEntry => entry !== null,
     );
-    setMessage({ tone: "info", text: "Đang đọc thư mục…" });
+    setMessage({ tone: "info", text: t("Đang đọc thư mục…", "Reading folders…") });
     try {
       const entries = (await Promise.all(roots.map((root) => readEntry(root, [])))).flat();
       // Thả đúng 1 thư mục → đó là thư mục cha. Thả nhiều thư mục → mỗi thư mục là một chương.
@@ -140,7 +144,7 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
     let ok = 0;
     let failed = 0;
     const progress = () =>
-      setMessage({ tone: "info", text: `Đã xong ${ok + failed}/${queue.length} chương…` });
+      setMessage({ tone: "info", text: t(`Đã xong ${ok + failed}/${queue.length} chương…`, `Processed ${ok + failed}/${queue.length} chapters…`) });
     progress();
     await runPool(queue, CHAPTER_CONCURRENCY, async (group) => {
       if (stopRef.current) return;
@@ -148,7 +152,7 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
       try {
         setStatus({ kind: "uploading", done: 0, total: 0 });
         const images = await collectImageFiles(group.files);
-        if (images.length === 0) throw new Error("Không có ảnh");
+        if (images.length === 0) throw new Error(t("Không có ảnh", "No images"));
         const { pageCount } = await uploadChapter({
           mangaSlug,
           language,
@@ -167,11 +171,11 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
       progress();
     });
     setWorking(false);
-    const stopped = stopRef.current ? " (đã dừng)" : "";
+    const stopped = stopRef.current ? t(" (đã dừng)", " (stopped)") : "";
     setMessage(
       failed > 0
-        ? { tone: "error", text: `Xong ${ok} chương, lỗi ${failed} chương${stopped}. Bấm upload lại để thử lại.` }
-        : { tone: "ok", text: `Đã upload ${ok} chương${stopped} ✓` },
+        ? { tone: "error", text: t(`Xong ${ok} chương, lỗi ${failed} chương${stopped}. Bấm upload lại để thử lại.`, `Uploaded: ${ok}. Failed: ${failed}${stopped}. Upload again to retry.`) }
+        : { tone: "ok", text: t(`Đã upload ${ok} chương${stopped} ✓`, `Uploaded chapters: ${ok}${stopped} ✓`) },
     );
     router.refresh();
   }
@@ -200,11 +204,11 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
       >
         <span className="font-medium">
           {groups.length > 0
-            ? `${groups.length} thư mục chương · ${totalFiles} file`
-            : "Kéo thả thư mục truyện vào đây"}
+            ? t(`${groups.length} thư mục chương · ${totalFiles} file`, `Chapter folders: ${groups.length} · files: ${totalFiles}`)
+            : t("Kéo thả thư mục truyện vào đây", "Drop a manga folder here")}
         </span>
         <span className="text-sm text-muted">
-          hoặc bấm để chọn · mỗi thư mục con là một chương, tên dạng “Chapter 12 Tên chương”
+          {t("hoặc bấm để chọn · mỗi thư mục con là một chương, tên dạng “Chapter 12 Tên chương”", "or click to choose · each subfolder is a chapter, named e.g. “Chapter 12 Chapter title”")}
         </span>
         <input
           type="file"
@@ -224,7 +228,7 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
               onChange={(e) => setOverwrite(e.target.checked)}
               disabled={working}
             />
-            Upload lại cả chương đã có (thay thế bản cũ)
+            {t("Upload lại cả chương đã có (thay thế bản cũ)", "Re-upload existing chapters (replace the old editions)")}
           </label>
 
           <ul className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border text-sm">
@@ -233,22 +237,22 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
               return (
                 <li key={group.name} className="flex items-center justify-between gap-3 px-3 py-1.5">
                   <span className="min-w-0 truncate">
-                    {group.number === null ? group.name : chapterLabel({ number: group.number, title: group.title })}
+                    {group.number === null ? group.name : uiChapterLabel(locale, { number: group.number, title: group.title })}
                     <span className="text-muted"> · {group.files.length} file</span>
                   </span>
                   <span className="shrink-0 text-muted">
                     {status?.kind === "done" ? (
-                      <span className="text-green-400">✓ {status.pageCount} trang</span>
+                      <span className="text-green-400">✓ {t("Trang:", "Pages:")} {status.pageCount}</span>
                     ) : status?.kind === "error" ? (
                       <span className="text-accent" title={status.message}>
-                        Lỗi
+                        {t("Lỗi", "Error")}
                       </span>
                     ) : status?.kind === "uploading" ? (
                       <span className="text-foreground">
-                        {status.total ? `${status.done}/${status.total}` : "Đang đọc…"}
+                        {status.total ? `${status.done}/${status.total}` : t("Đang đọc…", "Reading…")}
                       </span>
                     ) : (
-                      (skip ?? "Chờ")
+                      (skip ?? t("Chờ", "Waiting"))
                     )}
                   </span>
                 </li>
@@ -270,14 +274,14 @@ export function UploadFolder({ mangaSlug, chapters }: { mangaSlug: string; chapt
 
       <div className="flex gap-2">
         <button onClick={uploadAll} disabled={working || queue.length === 0} className="btn-primary">
-          {working ? "Đang upload…" : `Upload ${queue.length} chương`}
+          {working ? t("Đang upload…", "Uploading…") : t(`Upload ${queue.length} chương`, `Upload ${queue.length} chapters`)}
         </button>
         {working && (
           <button onClick={() => (stopRef.current = true)} className="btn-ghost">
-            Dừng sau các chương đang upload
+            {t("Dừng sau các chương đang upload", "Stop after the current uploads")}
           </button>
         )}
-        {!working && skipped > 0 && <span className="self-center text-sm text-muted">Bỏ qua {skipped} chương</span>}
+        {!working && skipped > 0 && <span className="self-center text-sm text-muted">{t(`Bỏ qua ${skipped} chương`, `Skipped chapters: ${skipped}`)}</span>}
       </div>
     </div>
   );

@@ -16,6 +16,10 @@ Trình đọc manga tự lưu trữ, dùng Next.js và Google Drive. Repo chứa
    giả lập và tải hai ảnh PNG trong [ảnh demo](examples/demo/README.vi.md) vào một chương.
    Không cần kết nối kho truyện có sẵn hoặc dùng crawler để thử cách đọc.
 
+## Ngôn ngữ giao diện
+
+Dùng mục **Giao diện** trên thanh đầu trang để chuyển giữa tiếng Việt và tiếng Anh. Trình duyệt lưu lựa chọn này cục bộ. Việc đổi giao diện không đổi ngôn ngữ chương, tên truyện, tiến độ đọc hay URL.
+
 ## Cách hoạt động
 
 - `index.json` trong thư mục `MangaReader` trên Drive chứa danh sách truyện/chương/id ảnh.

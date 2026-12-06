@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { getProgress, latestReadLanguage, refreshProgress, subscribeProgress } from "@/lib/client/progress";
-import { availableLanguages, languageChapters, selectedLanguage, LANGUAGE_LABELS } from "@/lib/languages";
-import { chapterLabel } from "@/lib/slug";
+import { availableLanguages, languageChapters, selectedLanguage } from "@/lib/languages";
+import { useUiLanguage } from "@/components/UiLanguage";
+import { editionLabel, uiChapterLabel } from "@/lib/ui-locale";
 import type { Chapter } from "@/lib/types";
 
-const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
+const dateFormats = {
+  vi: new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" }),
+  en: new Intl.DateTimeFormat("en-GB", { dateStyle: "short" }),
+};
 
 type Props = {
   manga: string;
@@ -18,6 +22,7 @@ type Props = {
 };
 
 export function MangaReading({ manga, allChapters, requestedLanguage, cover, children }: Props) {
+  const { locale, t } = useUiLanguage();
   useEffect(() => {
     void refreshProgress();
   }, [manga]);
@@ -48,22 +53,22 @@ export function MangaReading({ manga, allChapters, requestedLanguage, cover, chi
           <div className="mt-2">
             {startChapter && (
               <Link href={`/manga/${manga}/${startChapter}`} className="btn-primary">
-                {resume ? `Đọc tiếp chương ${resume.number}` : "Đọc từ đầu"}
+                {resume ? t(`Đọc tiếp chương ${resume.number}`, `Resume at chapter ${resume.number}`) : t("Đọc từ đầu", "Read from the beginning")}
               </Link>
             )}
           </div>
         </div>
       </div>
 
-      <div className="mb-3 mt-10 flex flex-wrap gap-2" aria-label="Ngôn ngữ truyện">
+      <div className="mb-3 mt-10 flex flex-wrap gap-2" aria-label={t("Ngôn ngữ truyện", "Chapter language")}>
         {availableLanguages(allChapters).map((l) => (
           <Link key={l} href={`/manga/${manga}?lang=${l}`} aria-current={l === language ? "page" : undefined}
             className={l === language ? "btn-primary" : "btn-ghost"}>
-            {LANGUAGE_LABELS[l]} ({languageChapters(allChapters, l).length})
+            {editionLabel(locale, l)} ({languageChapters(allChapters, l).length})
           </Link>
         ))}
       </div>
-      <h2 className="mb-3 text-lg font-semibold">{LANGUAGE_LABELS[language]} · Danh sách chương ({chapters.length})</h2>
+      <h2 className="mb-3 text-lg font-semibold">{editionLabel(locale, language)} · {t("Danh sách chương", "Chapters")} ({chapters.length})</h2>
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
         {chapters.toReversed().map((chapter) => (
           <li key={chapter.slug}>
@@ -71,12 +76,12 @@ export function MangaReading({ manga, allChapters, requestedLanguage, cover, chi
               href={`/manga/${manga}/${chapter.slug}`}
               className="flex items-center justify-between px-4 py-3 hover:bg-surface"
             >
-              <span>{chapterLabel(chapter)}</span>
-              <span className="text-sm text-muted">{dateFormat.format(new Date(chapter.createdAt))}</span>
+              <span>{uiChapterLabel(locale, chapter)}</span>
+              <span className="text-sm text-muted">{dateFormats[locale].format(new Date(chapter.createdAt))}</span>
             </Link>
           </li>
         ))}
-        {chapters.length === 0 && <li className="px-4 py-6 text-center text-muted">Chưa có chương cho ngôn ngữ này.</li>}
+        {chapters.length === 0 && <li className="px-4 py-6 text-center text-muted">{t("Chưa có chương cho ngôn ngữ này.", "No chapters in this language.")}</li>}
       </ul>
     </div>
   );
