@@ -1,14 +1,19 @@
 # Manga Reader
 
-Web đọc manga cá nhân: Next.js trên Vercel, ảnh lưu trên Google Drive. Kế hoạch chi tiết xem [PLAN.md](PLAN.md).
+Trình đọc manga tự lưu trữ, dùng Next.js và Google Drive. Repo chứa mã nguồn và ảnh demo tự tạo, không chứa kho truyện, dữ liệu tài khoản hay thông tin đăng nhập. Xem [kiến trúc](PLAN.md) và [phạm vi cấp phép](#giấy-phép-và-nội-dung).
 
 ## Chạy trên máy
 
-1. Điền `.env.local` (mẫu ở `.env.example`): Client ID/Secret, refresh token, ID thư mục `MangaReader`.
-   `AUTH_SECRET` đã được sinh sẵn.
-2. `pnpm install`
-3. `pnpm dev` → mở http://localhost:3000
-4. Vào **/admin** → đăng nhập Google bằng `ADMIN_EMAIL` → thêm truyện → upload chương.
+1. Chạy `pnpm install --frozen-lockfile`, rồi `pnpm dev` và mở http://localhost:3000.
+   Không cấu hình Drive, trang chủ hiển thị trạng thái chưa cấu hình, không có truyện mẫu tự nạp.
+2. Để thử đọc và tải ảnh, tạo một kho Drive thử nghiệm do cậu quản lý và được phép dùng.
+   Sao chép `.env.example` thành `.env.local`, điền thông tin OAuth của riêng cậu và đặt
+   `DRIVE_ROOT_FOLDER_ID` thành ID thư mục gốc mà ứng dụng có quyền truy cập.
+   Tạo `AUTH_SECRET` bằng lệnh trong `.env.example`, rồi khởi động lại.
+3. Mở **/admin**, đăng nhập bằng email đã đặt trong `ADMIN_EMAIL`, tạo truyện
+   giả lập và tải hai ảnh PNG trong [examples/demo](examples/demo/) vào một chương.
+   Không cần kết nối kho truyện có sẵn hoặc dùng crawler để thử cách đọc.
+
 
 ## Cách hoạt động
 
@@ -26,6 +31,8 @@ không phân biệt chữ hoa/thường. Truyện cũ vẫn dùng được mà k
 
 ## Crawl MangaDex
 
+Chỉ nhập nội dung mà cậu có quyền lưu trữ và phân phối. Việc truy cập qua API không kèm quyền cấp phép cho nội dung.
+
 Trong trang quản trị của truyện, dán link `https://mangadex.org/title/<uuid>/...`
 vào mục **Crawl từ web khác**, chọn **Tiếng Anh** (mặc định) hoặc **Tiếng Việt**,
 lấy danh sách rồi chọn chương để tải. Lựa chọn được nhớ trong link nguồn cho lần sau.
@@ -35,28 +42,6 @@ website khác, không còn ảnh hoặc không có số chương sẽ không đ�
 Nếu có nhiều bản dịch cùng số chương, giao diện hiện tại chỉ cho chọn bản đầu tiên
 (ưu tiên bản có ngày đăng mới hơn). Lỗi giới hạn tốc độ sẽ được báo để thử lại sau.
 Không phải truyện nào cũng có bản tiếng Việt.
-
-## Kết quả thử Scrapling với TruyenQQ (13/11/2026)
-
-Trên máy cá nhân, Scrapling Fetcher lấy được danh sách chương, URL ảnh và tải
-ảnh mẫu thành công từ cả `truyenqq.com.vn` và `truyenqqko.com`.
-
-Thử trực tiếp bằng Python Function trên Vercel, vùng `iad1`, IP egress quan sát
-được `35.172.150.70`:
-
-| Nguồn | Scrapling Fetcher (HTTP) | Chế độ trình duyệt |
-|---|---|---|
-| `truyenqq.com.vn` | HTTP 403, `cf-mitigated: challenge`, tiêu đề `Just a moment...`; không lấy được chương | StealthySession, Chromium 153, `solve_cloudflare=True`: CAPTCHA vẫn còn, Vercel timeout sau 120 giây |
-| `truyenqqko.com` | Lấy được 263 chương, 121 URL ảnh trong chương mẫu; tải ảnh đầu thành công (HTTP 200, JPEG, 369575 byte) | Chưa thử |
-
-Scrapling chưa giải quyết được việc crawl `truyenqq.com.vn` từ Vercel trong
-phép thử này. Kết quả của `truyenqqko.com` chỉ xác nhận một truyện và một chương
-mẫu, chưa kiểm tra tải hàng loạt hoặc độ ổn định lâu dài.
-
-Bản thử HTTP: deployment `dpl_HTcoutLpJxcgT7LoZ6kCduPWFjtb`.
-Bản thử Chromium: deployment `dpl_CMutui76GvezvkV3Mpwycuk75HYZ`.
-Các bản thử chỉ deploy preview, không thay production hoặc ghi Drive.
-Mã thử nghiệm đã được gỡ; crawler hiện tại không thay đổi.
 
 ## Nhiều ngôn ngữ trong cùng truyện
 
@@ -85,10 +70,20 @@ Người đọc đăng nhập cùng tài khoản Google trên từng thiết b�
 
 Trong Google Cloud project do tài khoản cá nhân quản lý, tạo OAuth client loại **Web application**. Thêm URI callback chính xác của website với đường dẫn `/api/auth/callback/google` và thêm `http://localhost:3000/api/auth/callback/google` nếu chạy ở máy cá nhân. Trong Google Auth Platform, đặt đối tượng người dùng là **External** và trạng thái xuất bản là **In production** để người đọc ngoài danh sách thử nghiệm có thể đăng nhập.
 
-Đặt `GOOGLE_LOGIN_CLIENT_ID` và `GOOGLE_LOGIN_CLIENT_SECRET` theo OAuth client mới, rồi đặt `ADMIN_EMAIL` thành email Google cá nhân. Giữ nguyên các giá trị hiện có của `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` và `DRIVE_ROOT_FOLDER_ID` để tiếp tục dùng kho Drive tổ chức. Khi đổi sang tài khoản Google khác, tiến độ đọc đã đồng bộ vẫn thuộc về tài khoản cũ.
+Đặt `GOOGLE_LOGIN_CLIENT_ID` và `GOOGLE_LOGIN_CLIENT_SECRET` theo OAuth client đăng nhập,
+và đặt `ADMIN_EMAIL` thành email quản trị của bản cài đặt. Dùng bộ cấu hình OAuth Drive
+và thư mục gốc riêng cho bản cài đặt; không tái sử dụng token hay kho của dự án khác.
+Khi đổi tài khoản đăng nhập, tiến độ đã đồng bộ vẫn thuộc về tài khoản cũ.
 
 1. Push repo lên GitHub, import vào Vercel.
 2. Tạo cơ sở dữ liệu [Neon Postgres](https://neon.com/docs/connect/connect-from-any-app). Chạy [SQL tạo bảng tiến độ](migrations/001_reading_progress.sql) trong Neon SQL Editor trên từng nhánh dùng cho ứng dụng.
 3. Thêm các biến trong `.env.example` vào Project Settings → Environment Variables. Đặt `DATABASE_URL` bằng chuỗi kết nối Neon của từng môi trường. Dùng nhánh Neon riêng cho Preview. Khi chạy ở máy cá nhân, đặt biến trong `.env.local`.
 4. Thêm `https://<domain>.vercel.app/api/auth/callback/google` vào **Authorized redirect URIs**
    và `https://<domain>.vercel.app` vào **Authorized JavaScript origins** của OAuth Client.
+
+## Giấy phép và nội dung
+
+[Mã nguồn theo giấy phép MIT](LICENSE). Hai ảnh thương hiệu trong ứng dụng và hai ảnh
+trong thư mục `examples/demo/` là hình minh họa nguyên bản, cũng được cấp phép MIT.
+Giấy phép này không cấp quyền đối với truyện, bản dịch, bìa, ảnh tải từ bên thứ ba
+hoặc nội dung do người dùng đưa vào một bản cài đặt.

@@ -5,7 +5,7 @@
 |---|---|
 | Hosting | Vercel (Next.js App Router + TypeScript + Tailwind) |
 | Quy mô | Cá nhân |
-| Tài khoản Google | Google Workspace `@pax.edu.vn` → OAuth app **Internal** + refresh token |
+| Tài khoản Google | OAuth client cho đăng nhập và OAuth client cho kho Drive riêng |
 | Người upload | Chỉ chủ sở hữu (whitelist 1 email) |
 | Kiểu đọc | Cuộn dọc liên tục trong từng chapter |
 | Metadata | Cấu trúc thư mục Drive + `index.json` |
@@ -61,7 +61,7 @@ GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REFRESH_TOKEN=        # token của tài khoản chứa Drive
 DRIVE_ROOT_FOLDER_ID=
-AUTH_SECRET=                 # NextAuth
+AUTH_SECRET=                 # Chuỗi ngẫu nhiên dùng để ký cookie
 ADMIN_EMAIL=                 # email duy nhất được vào /admin
 ```
 
@@ -69,8 +69,7 @@ ADMIN_EMAIL=                 # email duy nhất được vào /admin
 
 ### Giai đoạn 0 — Chuẩn bị (người dùng tự làm)
 - [x] Google Cloud Console → tạo project → bật **Google Drive API**
-- [x] Google Auth Platform → Audience → **Make internal** (không cần publish/privacy policy,
-      refresh token không hết hạn 7 ngày; chỉ tài khoản `@pax.edu.vn` đăng nhập được)
+- [x] Tách OAuth client đăng nhập và OAuth client Drive; cấu hình Audience phù hợp với đối tượng được phép dùng.
 - [x] Data Access: thêm scope `drive.file`, `openid`, `userinfo.email`, `userinfo.profile`
 - [x] Tạo OAuth Client ID (Web application), redirect URI:
       `http://localhost:3000/api/auth/callback/google` và `https://<domain>.vercel.app/api/auth/callback/google`
@@ -100,7 +99,5 @@ ADMIN_EMAIL=                 # email duy nhất được vào /admin
 ## Rủi ro & lưu ý
 - Scope `drive.file`: app chỉ thấy file do app tạo → mọi upload phải qua trang admin
   (file kéo thả thủ công vào Drive sẽ không hiện).
-- Dữ liệu nằm trên tài khoản tổ chức `@pax.edu.vn`: nếu tài khoản bị khoá/thu hồi thì mất dữ liệu,
-  admin trường có thể chặn app bên thứ ba. Nên backup định kỳ (Google Takeout hoặc script export).
-- Băng thông Vercel Hobby 100GB/tháng — đủ cho dùng cá nhân nhờ cache CDN.
+- Dùng kho Drive do người vận hành có quyền quản lý. Sao lưu riêng, không đưa nội dung hoặc bản xuất dữ liệu vào Git.
 - Ghi `index.json` đồng thời: chỉ 1 admin nên rủi ro thấp; vẫn kiểm tra `updatedAt` trước khi ghi.
