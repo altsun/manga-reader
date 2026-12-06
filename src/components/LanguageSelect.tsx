@@ -1,6 +1,9 @@
 "use client";
 
-import { LANGUAGE_LABELS, LANGUAGES } from "@/lib/languages";
+import { useUiLanguage } from "@/components/UiLanguage";
+
+import { editionLabel } from "@/lib/ui-locale";
+import { LANGUAGES } from "@/lib/languages";
 import type { ChapterLanguage } from "@/lib/types";
 
 export function LanguageSelect({ value, onChange, disabled, includeUnknown = false }: {
@@ -9,11 +12,12 @@ export function LanguageSelect({ value, onChange, disabled, includeUnknown = fal
   disabled?: boolean;
   includeUnknown?: boolean;
 }) {
+  const { locale, t } = useUiLanguage();
   return (
     <label className="flex items-center gap-2 text-sm">
-      Ngôn ngữ
+      {t("Ngôn ngữ", "Chapter language")}
       <select value={value} onChange={(e) => onChange(e.target.value as ChapterLanguage)} disabled={disabled} className="input">
-        {LANGUAGES.filter((l) => includeUnknown || l !== "und").map((l) => <option key={l} value={l}>{LANGUAGE_LABELS[l]}</option>)}
+        {LANGUAGES.filter((l) => includeUnknown || l !== "und").map((l) => <option key={l} value={l}>{editionLabel(locale, l)}</option>)}
       </select>
     </label>
   );

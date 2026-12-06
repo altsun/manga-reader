@@ -1,5 +1,7 @@
 "use client";
 
+import { useUiLanguage } from "@/components/UiLanguage";
+
 import { useEffect, useState } from "react";
 import { compareNames } from "@/lib/client/process-images";
 
@@ -36,6 +38,7 @@ export function FilePreview({
   onRemove: (file: File) => void;
   disabled?: boolean;
 }) {
+  const { t } = useUiLanguage();
   const sorted = [...files].sort(compareNames);
   const images = sorted.filter((f) => !isZip(f));
   const [open, setOpen] = useState<File | null>(null);
@@ -78,7 +81,7 @@ export function FilePreview({
                 type="button"
                 onClick={() => onRemove(file)}
                 className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-sm opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-                aria-label={`Bỏ ${file.name}`}
+                aria-label={t(`Bỏ ${file.name}`, `Remove ${file.name}`)}
               >
                 ×
               </button>
@@ -101,7 +104,7 @@ export function FilePreview({
             onClick={(e) => e.stopPropagation()}
           />
           <p className="text-sm text-muted">
-            {openIndex + 1}/{images.length} · {open.name} · ← → để chuyển, Esc để đóng
+            {openIndex + 1}/{images.length} · {open.name} · {t("← → để chuyển, Esc để đóng", "← → to navigate, Esc to close")}
           </p>
         </div>
       )}

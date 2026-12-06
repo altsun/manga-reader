@@ -16,6 +16,10 @@ A self-hosted manga reader using Next.js and Google Drive. This repository conta
    upload the two PNGs in the [demo guide](examples/demo/README.md) into one chapter.
    You do not need an existing library or a crawler to try the reader.
 
+## Interface language
+
+Use **Interface** in the header to switch between Vietnamese and English. The browser remembers your choice locally. This does not change chapter language, story titles, reading progress, or URLs.
+
 ## How it works
 
 - The `index.json` in the Drive library lists manga, chapters, and image IDs.

@@ -1,5 +1,7 @@
 "use client";
 
+import { useUiLanguage } from "@/components/UiLanguage";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -17,6 +19,7 @@ type State =
   | { phase: "error"; message: string };
 
 export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: string; suggestedNumber: number }) {
+  const { t } = useUiLanguage();
   const router = useRouter();
   const [language, setLanguage] = useState<ChapterLanguage>("vi");
   const [number, setNumber] = useState(String(suggestedNumber));
@@ -63,9 +66,9 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
   async function upload() {
     const chapterNumber = Number(number);
     try {
-      setState({ phase: "working", message: "Đang đọc file…", done: 0, total: 0 });
+      setState({ phase: "working", message: t("Đang đọc file…", "Reading files…"), done: 0, total: 0 });
       const images = await collectImageFiles(files);
-      if (images.length === 0) throw new Error("Không tìm thấy ảnh nào (hỗ trợ jpg, png, webp, gif, avif, zip).");
+      if (images.length === 0) throw new Error(t("Không tìm thấy ảnh nào (hỗ trợ jpg, png, webp, gif, avif, zip).", "No images found (supports jpg, png, webp, gif, avif, zip)."));
 
       const { pageCount, slug } = await uploadChapter({
         mangaSlug,
@@ -73,12 +76,12 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
         number: chapterNumber,
         title,
         images,
-        onProgress: (done, total) => setState({ phase: "working", message: "Đang nén & upload", done, total }),
+        onProgress: (done, total) => setState({ phase: "working", message: t("Đang nén & upload", "Compressing and uploading"), done, total }),
       });
 
       setState({
         phase: "done",
-        message: `Đã upload chương ${chapterNumber} (${pageCount} trang) ✓`,
+        message: t(`Đã upload chương ${chapterNumber} (${pageCount} trang) ✓`, `Chapter ${chapterNumber} uploaded (${pageCount} pages) ✓`),
         href: `/manga/${mangaSlug}/${slug}`,
       });
       clearFiles();
@@ -109,13 +112,13 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
           value={number}
           onChange={(e) => setNumber(e.target.value)}
           className="input sm:w-32"
-          aria-label="Số chương"
+          aria-label={t("Số chương", "Chapter number")}
           disabled={working}
         />
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Tên chương (không bắt buộc)"
+          placeholder={t("Tên chương (không bắt buộc)", "Chapter title (optional)")}
           className="input"
           disabled={working}
         />
@@ -133,10 +136,10 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
         }`}
       >
         <span className="font-medium">
-          {files.length > 0 ? `Đã chọn ${files.length} file` : "Kéo thả ảnh hoặc file .zip vào đây"}
+          {files.length > 0 ? t(`Đã chọn ${files.length} file`, `Selected files: ${files.length}`) : t("Kéo thả ảnh hoặc file .zip vào đây", "Drop images or a ZIP file here")}
         </span>
         <span className="text-sm text-muted">
-          hoặc bấm để chọn · Ctrl+V để dán ảnh từ clipboard · ảnh được sắp theo tên file, tự nén sang WebP
+          {t("hoặc bấm để chọn · Ctrl+V để dán ảnh từ clipboard · ảnh được sắp theo tên file, tự nén sang WebP", "or click to choose · Ctrl+V to paste images · files are sorted by name and converted to WebP")}
         </span>
         <input
           type="file"
@@ -153,11 +156,11 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
 
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={pasteFromButton} disabled={working} className="btn-ghost">
-          Dán ảnh từ clipboard
+          {t("Dán ảnh từ clipboard", "Paste images from clipboard")}
         </button>
         {files.length > 0 && (
           <button type="button" onClick={clearFiles} disabled={working} className="btn-ghost">
-            Xoá danh sách
+            {t("Xoá danh sách", "Clear selection")}
           </button>
         )}
       </div>
@@ -186,18 +189,18 @@ export function UploadChapter({ mangaSlug, suggestedNumber }: { mangaSlug: strin
         <p className="text-sm text-green-400">
           {state.message}{" "}
           <Link href={state.href} target="_blank" className="text-accent hover:underline">
-            Xem chương vừa upload →
+            {t("Xem chương vừa upload →", "View uploaded chapter →")}
           </Link>
         </p>
       )}
-      {state.phase === "error" && <p className="text-sm text-accent">Lỗi: {state.message}</p>}
+      {state.phase === "error" && <p className="text-sm text-accent">{t("Lỗi:", "Error:")} {state.message}</p>}
 
       <button
         onClick={upload}
         disabled={working || files.length === 0 || number === "" || !Number.isFinite(Number(number))}
         className="btn-primary self-start"
       >
-        {working ? "Đang upload…" : "Upload chương"}
+        {working ? t("Đang upload…", "Uploading…") : t("Upload chương", "Upload chapter")}
       </button>
     </div>
   );
