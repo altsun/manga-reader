@@ -1,8 +1,10 @@
-# Dữ liệu demo Manga Reader
+# Manga Reader demo data
 
-Hai ảnh PNG tự tạo mô phỏng lần lượt hai trang của một chương. Không sử dụng
-ảnh manga, bản dịch, ID Drive, dữ liệu người đọc hay tài khoản thật.
+**English** · [Tiếng Việt](README.vi.md)
 
-Tạo truyện giả lập trong một kho thử nghiệm của riêng cậu, sau đó upload
-`001.png` và `002.png` vào cùng một chương và mở trình đọc. Xem [README](../../README.md)
-để cấu hình. Các tệp này không nằm dưới `public/` và không tự nạp vào ứng dụng.
+The two original PNGs represent two pages of a fictional chapter. They contain no manga art,
+translations, Drive IDs, reader records, or real accounts.
+
+Create a fictional title in your own test Drive library, then upload `001.png` and `002.png`
+into one chapter and open the reader. See the [setup guide](../../README.md).
+These files are outside `public/` and are not loaded automatically.

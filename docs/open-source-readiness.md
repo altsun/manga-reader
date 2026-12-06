@@ -1,29 +1,26 @@
-# Ranh giới bản mã nguồn mở
+# Open-source publication boundaries
 
-- Phạm vi MIT: code và hai trang demo được tạo trong đợt dọn này.
-  Logo hiện tại được giữ với sự cho phép của chủ dự án, không đổi nội dung.
-  Giữ nguyên provenance nhúng của ảnh thương hiệu; không đưa dữ liệu đó vào demo.
-  Không cấp quyền đối với kho Drive, catalog thật, ảnh truyện/bản dịch,
-  tiến độ đọc, tài khoản OAuth, dữ liệu người dùng hay dịch vụ đang chạy.
-- Hai trang demo ở ngoài `public/`. Chỉ upload thủ công vào thư mục Drive
-  thử nghiệm thuộc quyền của người chạy. Không nhập dữ liệu production.
-- Chưa đổi visibility. Trước khi quyết định public, cần kiểm tra các bản
-  ghi lịch sử, PR, refs và Actions (cả log và artifact), các phiên bản ảnh
-  khác nếu có và thông tin tổ chức từng xuất hiện trong lịch sử.
-  Commit dọn hiện tại không xoá lịch sử cũ hoặc thay đổi quyền của Drive.
-- Cấu hình Preview nên dùng OAuth, Drive và DB tách khỏi production.
-  Việc public mã nguồn không cần đổi quyền phục vụ của deployment hiện có.
+**English** · [Tiếng Việt](open-source-readiness.vi.md)
 
-## Kiểm chứng tài sản thay thế
+- MIT covers the source code and the two original demo pages. The current logo is retained unchanged
+  with the owner's permission. The embedded provenance stays with the branding asset, not the demo.
+  This does not grant rights to the Drive library, real catalog, manga or translations, reading progress,
+  OAuth accounts, user data, or hosted services.
+- The demo pages are outside `public/`. Upload them manually to a test Drive folder you control.
+  Do not import production data.
+- Visibility has not changed. Before publication, review history, PRs, refs, Actions logs and artifacts,
+  other asset versions where applicable, and organizational references in history. This cleanup does
+  not delete history or change Drive access.
+- Preview should use separate OAuth clients, Drive storage, and a database. Publishing the source does
+  not require changing the accessibility of the hosted deployment.
 
-Kiểm toàn bộ chunk của hai tệp PNG demo:
-PNG signature đúng; chỉ có IHDR/IDAT/IEND, CRC hợp lệ; 8-bit RGB, không
-interlace, không khối metadata; giải nén đủ số dòng và pixel theo khai
-báo. Hai trang 384×512 khác byte và chỉ hiện diện dưới `examples/demo/`.
-`public/logo.png` và `src/app/icon.png` giữ đúng Git blob từ nhánh gốc;
-kiểm chứng bằng định danh nội dung cho thấy không thay đổi ảnh. Sửa CRC hoặc
-chèn một chunk text có CRC đúng đều bị bộ kiểm tra từ chối.
+## Asset verification
 
-Đây là kiểm chứng hữu hạn cho dữ liệu ảnh và đường dẫn của bản dọn,
-không chứng minh khả năng cấp phép ảnh từ lịch sử, build Next.js/CI,
-tải ảnh thực lên Drive hoặc an toàn khi public toàn bộ repo.
+The two demo PNGs were checked in full: valid signature, only IHDR/IDAT/IEND chunks, valid CRCs,
+8-bit RGB, no interlacing or metadata chunks, and the declared number of decompressed rows and pixels.
+The two 384×512 pages differ and exist only under `examples/demo/`. The Git blob IDs for
+`public/logo.png` and `src/app/icon.png` match the base branch exactly. Both a changed CRC and an
+inserted text chunk with a valid CRC were rejected by the checker.
+
+This bounded check covers the cleanup's image data and paths. It does not prove historical image
+rights, Next.js build success, upload behavior on Drive, or that the entire repository is safe to publish.
