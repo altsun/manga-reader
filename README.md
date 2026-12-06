@@ -1,94 +1,99 @@
 # Manga Reader
 
-Web đọc manga cá nhân: Next.js trên Vercel, ảnh lưu trên Google Drive. Kế hoạch chi tiết xem [PLAN.md](PLAN.md).
+**English** · [Tiếng Việt](README.vi.md)
 
-## Chạy trên máy
+A self-hosted manga reader using Next.js and Google Drive. This repository contains source code and original demo images, not a manga library, user records, or credentials. See the [architecture plan](PLAN.md) and [license and content scope](#license-and-content).
 
-1. Điền `.env.local` (mẫu ở `.env.example`): Client ID/Secret, refresh token, ID thư mục `MangaReader`.
-   `AUTH_SECRET` đã được sinh sẵn.
-2. `pnpm install`
-3. `pnpm dev` → mở http://localhost:3000
-4. Vào **/admin** → đăng nhập Google bằng `ADMIN_EMAIL` → thêm truyện → upload chương.
+## Run locally
 
-## Cách hoạt động
+1. Run `pnpm install --frozen-lockfile`, then `pnpm dev`, and open http://localhost:3000.
+   Without Drive configured, the home page displays a setup message. Demo stories are not loaded automatically.
+2. To try uploading and reading pages, set up a test Drive library that you are authorized to manage.
+   Copy `.env.example` to `.env.local`, fill in your own OAuth details, and set
+   `DRIVE_ROOT_FOLDER_ID` to the root folder ID the application can access.
+   Generate `AUTH_SECRET` using the command in `.env.example`, then restart the app.
+3. Open **/admin** and sign in with the email set in `ADMIN_EMAIL`. Create a fictional title and
+   upload the two PNGs in the [demo guide](examples/demo/README.md) into one chapter.
+   You do not need an existing library or a crawler to try the reader.
 
-- `index.json` trong thư mục `MangaReader` trên Drive chứa danh sách truyện/chương/id ảnh.
-- Upload: trình duyệt nén ảnh sang WebP (tối đa 1600px ngang, cắt ảnh quá dài),
-  xin upload session từ `/api/admin/upload-session` rồi PUT thẳng lên Drive.
-- Đọc: ảnh đi qua `/api/image/[id]`, được CDN của Vercel cache vĩnh viễn.
-- Xoá truyện/chương chỉ chuyển thư mục vào thùng rác Drive (khôi phục được trong 30 ngày).
+## How it works
 
-## Tên khác và tìm kiếm
+- The `index.json` in the Drive library lists manga, chapters, and image IDs.
+- Uploading: the browser converts images to WebP (maximum width 1600 px, with overly tall images split),
+  requests a session from `/api/admin/upload-session`, and sends the images directly to Drive using PUT.
+- Reading: images go through `/api/image/[id]` and are cached by Vercel's CDN.
+- Deleting a manga or chapter moves its folder to the Drive trash; it can be restored within 30 days.
 
-Khi tạo hoặc sửa truyện trong quản trị, nhập **Tên khác**, mỗi dòng một tên.
-Ô tìm kiếm ở trang chủ tìm theo cả tên chính và tên khác, hỗ trợ nhập không dấu,
-không phân biệt chữ hoa/thường. Truyện cũ vẫn dùng được mà không cần chuyển dữ liệu.
+## Alternate titles and search
 
-## Crawl MangaDex
+When creating or editing a title in the admin interface, enter one alternate title per line in **Tên khác**.
+Home-page search checks both primary and alternate titles, ignoring accents and case.
+Existing titles do not require a data migration.
 
-Trong trang quản trị của truyện, dán link `https://mangadex.org/title/<uuid>/...`
-vào mục **Crawl từ web khác**, chọn **Tiếng Anh** (mặc định) hoặc **Tiếng Việt**,
-lấy danh sách rồi chọn chương để tải. Lựa chọn được nhớ trong link nguồn cho lần sau.
-Nguồn MangaDex dùng API công khai, lọc theo ngôn ngữ đã chọn (`en` hoặc `vi`),
-đọc đủ các trang danh sách và không cần đăng nhập MangaDex. Các chương dẫn sang
-website khác, không còn ảnh hoặc không có số chương sẽ không được liệt kê.
-Nếu có nhiều bản dịch cùng số chương, giao diện hiện tại chỉ cho chọn bản đầu tiên
-(ưu tiên bản có ngày đăng mới hơn). Lỗi giới hạn tốc độ sẽ được báo để thử lại sau.
-Không phải truyện nào cũng có bản tiếng Việt.
+## Import from MangaDex
 
-## Kết quả thử Scrapling với TruyenQQ (13/11/2026)
+Only import content you have permission to store and distribute. API access does not grant a license to the content.
 
-Trên máy cá nhân, Scrapling Fetcher lấy được danh sách chương, URL ảnh và tải
-ảnh mẫu thành công từ cả `truyenqq.com.vn` và `truyenqqko.com`.
+On the title's admin page, paste a `https://mangadex.org/title/<uuid>/...` link into
+**Crawl từ web khác** (import from another site), select English (default) or Vietnamese, then list
+and choose chapters. The source link remembers the selected language.
+The importer uses the public MangaDex API, filters by `en` or `vi`, follows pagination, and does
+not require MangaDex sign-in. Chapters hosted elsewhere, missing images, or without a chapter
+number are not listed. If several translations share a chapter number, the interface shows only
+the first, preferring the more recent release. Rate limiting is reported for a later retry.
+Vietnamese is not available for every title.
 
-Thử trực tiếp bằng Python Function trên Vercel, vùng `iad1`, IP egress quan sát
-được `35.172.150.70`:
+## Multiple languages for one title
 
-| Nguồn | Scrapling Fetcher (HTTP) | Chế độ trình duyệt |
-|---|---|---|
-| `truyenqq.com.vn` | HTTP 403, `cf-mitigated: challenge`, tiêu đề `Just a moment...`; không lấy được chương | StealthySession, Chromium 153, `solve_cloudflare=True`: CAPTCHA vẫn còn, Vercel timeout sau 120 giây |
-| `truyenqqko.com` | Lấy được 263 chương, 121 URL ảnh trong chương mẫu; tải ảnh đầu thành công (HTTP 200, JPEG, 369575 byte) | Chưa thử |
+- Select Vietnamese or English before uploading a chapter or folder.
+- Each chapter number and language pair is stored separately. Re-uploading replaces only that edition.
+- The title page lets readers choose a language. Readers can switch editions of a chapter; previous/next navigation and progress are tracked separately by language.
+- Import source links are saved separately for each language.
+- Existing chapters keep their images and URLs and are marked **Chưa xác định** (unspecified).
+  Assign a language per chapter or to all unspecified chapters in admin. If a chapter number
+  already exists in the target language, the app refuses the change rather than overwriting it.
 
-Scrapling chưa giải quyết được việc crawl `truyenqq.com.vn` từ Vercel trong
-phép thử này. Kết quả của `truyenqqko.com` chỉ xác nhận một truyện và một chương
-mẫu, chưa kiểm tra tải hàng loạt hoặc độ ổn định lâu dài.
+Checks: `pnpm test`, `pnpm exec tsc --noEmit`, and `pnpm lint`.
 
-Bản thử HTTP: deployment `dpl_HTcoutLpJxcgT7LoZ6kCduPWFjtb`.
-Bản thử Chromium: deployment `dpl_CMutui76GvezvkV3Mpwycuk75HYZ`.
-Các bản thử chỉ deploy preview, không thay production hoặc ghi Drive.
-Mã thử nghiệm đã được gỡ; crawler hiện tại không thay đổi.
+## Write limitations
 
-## Nhiều ngôn ngữ trong cùng truyện
+Use one browser for administration: its tabs share a write lock, and each server process queues index edits.
+Do not make simultaneous changes from different devices or run migration scripts during admin writes.
+Drive's `index.json` does not offer a cross-process transaction, so a later write can overwrite an earlier one.
+Old files or folders are moved to the trash only after the index is saved. On cleanup failure, the server
+logs the error and the file remains on Drive but is no longer listed in the catalog.
 
-- Upload một chương hoặc cả thư mục: chọn **Tiếng Việt** hoặc **Tiếng Anh** trước khi tải.
-- Mỗi cặp **số chương + ngôn ngữ** được lưu riêng. Tải lại chỉ thay thế đúng bản ngôn ngữ đó.
-- Trang truyện cho chọn ngôn ngữ. Trong trang đọc có thể đổi bản dịch của cùng chương;
-  chương trước/sau và tiến độ đọc được tách theo ngôn ngữ.
-- Link nguồn crawl được nhớ riêng cho mỗi ngôn ngữ.
-- Chương cũ giữ nguyên ảnh và URL, hiển thị **Chưa xác định**. Trong trang quản trị,
-  gán ngôn ngữ từng chương hoặc gán tất cả chương chưa xác định cùng lúc. Nếu trùng
-  số chương ở ngôn ngữ đích, ứng dụng từ chối thay đổi để tránh ghi đè.
+## Deploy to Vercel
 
-Kiểm tra: `pnpm test`, `pnpm exec tsc --noEmit`, `pnpm lint`.
+Readers who sign in to the same Google account on each device can sync their latest chapter through
+Neon Postgres. Progress is separate for each account, title, and language. **Đọc tiếp** (continue reading)
+refreshes when the title opens or its tab is revisited. Without Neon or sign-in, progress stays on the device.
+Administrative access is assigned through `ADMIN_EMAIL`.
 
-## Giới hạn ghi dữ liệu
+In a Google Cloud project you manage, create a **Web application** OAuth client. Add the site's exact
+`/api/auth/callback/google` URL, plus `http://localhost:3000/api/auth/callback/google` for local use.
+To let readers outside the test user list sign in, configure Google Auth Platform for an **External**
+audience and publish it to **In production**.
 
-Quản trị từ một trình duyệt: các tab dùng chung khoá ghi; mỗi tiến trình server cũng xếp hàng các lần sửa index.
-Không sửa đồng thời từ nhiều thiết bị hoặc chạy script chuyển dữ liệu trong lúc quản trị:
-Drive `index.json` chưa có giao dịch dùng chung giữa các tiến trình, nên lần ghi sau có thể đè lần trước.
-Chỉ chuyển ảnh/thư mục cũ vào thùng rác sau khi lưu index thành công. Nếu dọn file thất bại,
-server ghi lỗi vào log; file cũ còn trên Drive nhưng không còn trong danh mục.
+Set `GOOGLE_LOGIN_CLIENT_ID` and `GOOGLE_LOGIN_CLIENT_SECRET` to that client, and set `ADMIN_EMAIL`
+to the deployment's administrator. Use separate Drive OAuth settings and a root folder for this deployment;
+do not reuse another project's token or library. Previously synced progress stays with the old account
+if you switch accounts.
 
-## Deploy lên Vercel
+1. Push your repository to GitHub and import it into Vercel.
+2. Create a [Neon Postgres](https://neon.com/docs/connect/connect-from-any-app) database. Run the
+   [reading progress SQL](migrations/001_reading_progress.sql) in Neon's SQL Editor for each app branch.
+3. Add the settings from `.env.example` under Project Settings → Environment Variables.
+   Set `DATABASE_URL` to the connection string for each environment. Use a separate Neon branch for
+   Preview. For local use, put these variables in `.env.local`.
+4. Add `https://<domain>.vercel.app/api/auth/callback/google` to **Authorized redirect URIs**
+   and `https://<domain>.vercel.app` to **Authorized JavaScript origins** for the OAuth client.
 
-Người đọc đăng nhập cùng tài khoản Google trên từng thiết bị để đồng bộ chương đọc gần nhất qua Neon Postgres. Tiến độ lưu riêng theo tài khoản, truyện và ngôn ngữ. Nút **Đọc tiếp** cập nhật khi mở trang truyện hoặc quay lại tab. Khi chưa cấu hình Neon hoặc chưa đăng nhập, tiến độ được lưu trên thiết bị. Quyền quản trị thuộc về `ADMIN_EMAIL`.
+See also [publication readiness](docs/open-source-readiness.md) and the [catalog experiment](experiments/catalog/README.md).
 
-Trong Google Cloud project do tài khoản cá nhân quản lý, tạo OAuth client loại **Web application**. Thêm URI callback chính xác của website với đường dẫn `/api/auth/callback/google` và thêm `http://localhost:3000/api/auth/callback/google` nếu chạy ở máy cá nhân. Trong Google Auth Platform, đặt đối tượng người dùng là **External** và trạng thái xuất bản là **In production** để người đọc ngoài danh sách thử nghiệm có thể đăng nhập.
+## License and content
 
-Đặt `GOOGLE_LOGIN_CLIENT_ID` và `GOOGLE_LOGIN_CLIENT_SECRET` theo OAuth client mới, rồi đặt `ADMIN_EMAIL` thành email Google cá nhân. Giữ nguyên các giá trị hiện có của `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` và `DRIVE_ROOT_FOLDER_ID` để tiếp tục dùng kho Drive tổ chức. Khi đổi sang tài khoản Google khác, tiến độ đọc đã đồng bộ vẫn thuộc về tài khoản cũ.
-
-1. Push repo lên GitHub, import vào Vercel.
-2. Tạo cơ sở dữ liệu [Neon Postgres](https://neon.com/docs/connect/connect-from-any-app). Chạy [SQL tạo bảng tiến độ](migrations/001_reading_progress.sql) trong Neon SQL Editor trên từng nhánh dùng cho ứng dụng.
-3. Thêm các biến trong `.env.example` vào Project Settings → Environment Variables. Đặt `DATABASE_URL` bằng chuỗi kết nối Neon của từng môi trường. Dùng nhánh Neon riêng cho Preview. Khi chạy ở máy cá nhân, đặt biến trong `.env.local`.
-4. Thêm `https://<domain>.vercel.app/api/auth/callback/google` vào **Authorized redirect URIs**
-   và `https://<domain>.vercel.app` vào **Authorized JavaScript origins** của OAuth Client.
+The [source code is MIT-licensed](LICENSE), as are the two original illustrations in `examples/demo/`.
+The current logo is included with the repository owner's permission. This does not grant permission
+to use the name, logo, or branding for other purposes. The license does not grant rights to manga,
+translations, covers, other third-party assets, or content uploaded to a deployment.

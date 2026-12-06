@@ -1,5 +1,7 @@
 # Catalog consistency experiment (not deployable)
 
+**English** · [Tiếng Việt](README.vi.md)
+
 Base: `56010fe5380cdb12280dd00bf2106bedd48fd7da`.
 No runtime routes or production environment variables are changed. No real data import,
 production migration, scheduled job, or real Drive cleanup is implemented. No new

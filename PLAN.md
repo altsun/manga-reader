@@ -1,36 +1,39 @@
-# Manga Reader — Kế hoạch
+# Manga Reader — Plan
 
-## Quyết định đã chốt
-| Hạng mục | Lựa chọn |
+**English** · [Tiếng Việt](PLAN.vi.md)
+
+This is an architecture and roadmap sketch, not a list of current features. See the [README](README.md) for setup.
+
+## Design choices
+
+| Area | Choice |
 |---|---|
-| Hosting | Vercel (Next.js App Router + TypeScript + Tailwind) |
-| Quy mô | Cá nhân |
-| Tài khoản Google | Google Workspace `@pax.edu.vn` → OAuth app **Internal** + refresh token |
-| Người upload | Chỉ chủ sở hữu (whitelist 1 email) |
-| Kiểu đọc | Cuộn dọc liên tục trong từng chapter |
-| Metadata | Cấu trúc thư mục Drive + `index.json` |
+| Hosting | Vercel (Next.js App Router, TypeScript, Tailwind) |
+| Scale | Personal use |
+| Google accounts | Separate OAuth clients for sign-in and a dedicated Drive library |
+| Uploads | Owner only (one email on the allowlist) |
+| Reading | Continuous vertical scrolling within a chapter |
+| Metadata | Drive folder structure and `index.json` |
 
-## Kiến trúc
-```
-Admin (browser) --1. xin upload session--> /api/upload/session (Vercel, giữ refresh token)
-        |                                         |--> Drive API: tạo resumable session (kèm Origin)
-        +--2. PUT ảnh trực tiếp lên Drive <--------+
-        +--3. /api/chapters/commit --> cập nhật index.json
+## Architecture sketch
 
-Reader --> Next.js page (ISR) --> /api/image/[id] (proxy, Cache-Control: s-maxage=1y, immutable) --> Drive
-```
+The admin asks the application for a resumable upload session, uploads images directly to
+Drive with PUT, and then commits catalog changes. The reader loads pages from Next.js
+and fetches images through `/api/image/[id]`, a cached proxy for Drive.
 
-## Cấu trúc Drive
+## Drive layout
+
 ```
-MangaReader/                 (thư mục gốc, id lưu ở env DRIVE_ROOT_FOLDER_ID)
-  index.json                 (danh sách truyện + chapter + fileId từng trang)
+MangaReader/                 (root folder; its ID is set in DRIVE_ROOT_FOLDER_ID)
+  index.json                 (manga, chapters, and page file IDs)
   <manga-slug>/
     cover.webp
     <chapter-001>/
       001.webp 002.webp ...
 ```
 
-### index.json (dự kiến)
+### Proposed index.json
+
 ```json
 {
   "version": 1,
@@ -53,54 +56,47 @@ MangaReader/                 (thư mục gốc, id lưu ở env DRIVE_ROOT_FOLDE
   }]
 }
 ```
-Lưu `w/h` để giữ chỗ cho ảnh (không bị nhảy layout khi lazy-load).
 
-## Biến môi trường
-```
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_REFRESH_TOKEN=        # token của tài khoản chứa Drive
-DRIVE_ROOT_FOLDER_ID=
-AUTH_SECRET=                 # NextAuth
-ADMIN_EMAIL=                 # email duy nhất được vào /admin
-```
+Store `w/h` to reserve space for lazy-loaded images and avoid layout shifts.
 
-## Lộ trình
+## Environment variables
 
-### Giai đoạn 0 — Chuẩn bị (người dùng tự làm)
-- [x] Google Cloud Console → tạo project → bật **Google Drive API**
-- [x] Google Auth Platform → Audience → **Make internal** (không cần publish/privacy policy,
-      refresh token không hết hạn 7 ngày; chỉ tài khoản `@pax.edu.vn` đăng nhập được)
-- [x] Data Access: thêm scope `drive.file`, `openid`, `userinfo.email`, `userinfo.profile`
-- [x] Tạo OAuth Client ID (Web application), redirect URI:
-      `http://localhost:3000/api/auth/callback/google` và `https://<domain>.vercel.app/api/auth/callback/google`
-- [ ] Tài khoản Vercel, liên kết repo GitHub
+Use [the environment template](.env.example) for the exact list. The original sketch covers
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `DRIVE_ROOT_FOLDER_ID`,
+`AUTH_SECRET` for signing cookies, and `ADMIN_EMAIL` for access to `/admin`.
 
-### Giai đoạn 1 — Khung + trình đọc
-- [x] Khởi tạo Next.js, Tailwind, ESLint
-- [x] Lib Drive: lấy access token từ refresh token, đọc/ghi `index.json`
-- [x] `/api/image/[id]` proxy có cache CDN
-- [x] Trang chủ (grid truyện), trang truyện (danh sách chapter), trang đọc (cuộn dọc,
-      lazy-load, nút chapter trước/sau, preload chapter kế)
-- [x] Lưu tiến độ đọc vào localStorage
+## Roadmap sketch
 
-### Giai đoạn 2 — Admin & upload
-- [x] Đăng nhập Google (OAuth tự viết, cookie ký HMAC), chỉ cho `ADMIN_EMAIL`
-- [x] Lấy refresh token lần đầu (OAuth Playground)
-- [x] Tạo/sửa truyện (tiêu đề, mô tả, ảnh bìa)
-- [x] Upload chapter: kéo thả ảnh hoặc `.zip` → sắp xếp natural sort → resize (max width 1600)
-      → WebP → upload song song 4 luồng, retry, thanh tiến trình → commit vào `index.json`
-- [x] Xoá chapter, upload lại để thay thế (thứ tự tự sắp theo số chương)
+### 0. Setup
 
-### Giai đoạn 3 — Tiện ích
-- [ ] Dark mode, tuỳ chỉnh độ rộng trang đọc
-- [ ] Tìm kiếm/lọc thể loại
-- [ ] PWA
+- Enable Google Drive API in a Google Cloud project.
+- Use separate OAuth clients and configure their intended audiences.
+- Use the `drive.file` scope for Drive and `openid`, `userinfo.email`, and `userinfo.profile` for sign-in.
+- Register the exact sign-in callback URI, such as `http://localhost:3000/api/auth/callback/google`.
+- Connect GitHub to Vercel if deploying there.
 
-## Rủi ro & lưu ý
-- Scope `drive.file`: app chỉ thấy file do app tạo → mọi upload phải qua trang admin
-  (file kéo thả thủ công vào Drive sẽ không hiện).
-- Dữ liệu nằm trên tài khoản tổ chức `@pax.edu.vn`: nếu tài khoản bị khoá/thu hồi thì mất dữ liệu,
-  admin trường có thể chặn app bên thứ ba. Nên backup định kỳ (Google Takeout hoặc script export).
-- Băng thông Vercel Hobby 100GB/tháng — đủ cho dùng cá nhân nhờ cache CDN.
-- Ghi `index.json` đồng thời: chỉ 1 admin nên rủi ro thấp; vẫn kiểm tra `updatedAt` trước khi ghi.
+### 1. Reader
+
+- Next.js, Tailwind, and ESLint.
+- Refresh the Drive access token and read and write `index.json`.
+- Cache the image proxy; render the catalog, title, and chapter pages.
+- Lazy-load images, preload the next chapter, and keep local reading progress.
+
+### 2. Administration and uploads
+
+- Google OAuth sign-in with HMAC-signed cookies and an `ADMIN_EMAIL` allowlist.
+- Create and edit titles, descriptions, and covers.
+- Sort image or ZIP uploads naturally, resize to 1600 px, convert to WebP, upload with progress and retries, and commit the index.
+- Remove or replace chapters while keeping chapter order.
+
+### 3. Future ideas
+
+- Reader appearance and width controls.
+- Genre filters and richer search.
+- PWA.
+
+## Risks and notes
+
+- The app's `drive.file` scope does not automatically make files dropped manually into Drive visible; upload through admin.
+- Use authorized storage and keep backups separate. Never commit catalog exports or real content.
+- Multiple server processes can race on writes to `index.json`. Keep the single-admin usage model in mind and follow the [write limitations](README.md#write-limitations).
