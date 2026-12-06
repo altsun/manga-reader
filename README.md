@@ -83,7 +83,8 @@ Khi đổi tài khoản đăng nhập, tiến độ đã đồng bộ vẫn thu�
 
 ## Giấy phép và nội dung
 
-[Mã nguồn theo giấy phép MIT](LICENSE). Hai ảnh thương hiệu trong ứng dụng và hai ảnh
-trong thư mục `examples/demo/` là hình minh họa nguyên bản, cũng được cấp phép MIT.
+[Mã nguồn theo giấy phép MIT](LICENSE). Hai ảnh trong thư mục `examples/demo/` là hình minh họa tự tạo và cũng theo MIT.
+Logo hiện tại được giữ với sự cho phép của chủ dự án. Không mặc định cấp quyền
+đối với tên, logo hay dấu hiệu nhận diện cho mục đích khác.
 Giấy phép này không cấp quyền đối với truyện, bản dịch, bìa, ảnh tải từ bên thứ ba
 hoặc nội dung do người dùng đưa vào một bản cài đặt.
