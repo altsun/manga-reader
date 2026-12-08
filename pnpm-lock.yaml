@@ -201,8 +201,8 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9
       '@neondatabase/serverless':
-        specifier: ^1.2.1
-        version: 1.2.1
+        specifier: ^1.2.2
+        version: 1.2.2
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -683,8 +683,8 @@ packages:
     resolution: {integrity: sha512-AoBOKEHguL+MYkMT4DFX6I0z8KQRO/j8z7A6fiBIeZSBMciH3HBgc78BX+8N3pH/qGYVSnBlX3ZHdm4SsRS2Fg==}
     engines: {node: '>=20.19.0'}
 
-  '@neondatabase/serverless@1.2.1':
-    resolution: {integrity: sha512-PI2JjuyEFE7oZDTkV/s6WP4KEceCwnjQHClfunhysuIATtvcVTBLdA4UgHTnJo7C0mkK+OZ6U7SV1NDnYa0HgA==}
+  '@neondatabase/serverless@1.2.2':
+    resolution: {integrity: sha512-Zkq+/V9o34IKntqe8c0JMjxQ+MLF/t695x4IXHMKchHk/rn8rqpC1oZ3qouh1UFMDr/nRlrCtSlcsaxTmeclJg==}
     engines: {node: '>=19.0.0'}
 
   '@next/env@16.5.0':
@@ -2852,7 +2852,7 @@ snapshots:
 
   '@neon/sdk@7.20.0': {}
 
-  '@neondatabase/serverless@1.2.1': {}
+  '@neondatabase/serverless@1.2.2': {}
 
   '@next/env@16.5.0': {}
 
@@ -3112,7 +3112,7 @@ snapshots:
       '@typescript-eslint/visitor-keys': 8.70.1
       debug: 4.4.3(supports-color@7.2.0)
       minimatch: 11.0.1
-      semver: 7.8.5
+      semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
       typescript: 5.9.3
@@ -4428,8 +4428,7 @@ snapshots:
 
   semver@7.8.5: {}
 
-  semver@7.8.6:
-    optional: true
+  semver@7.8.6: {}
 
   server-only@0.0.1: {}
 
