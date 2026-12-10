@@ -42,7 +42,7 @@ function updateType(from, to) {
 const candidates = [
   [major, minor, patch + 1], [major, minor, patch + 9],
   [major, minor + 1, 0], [major, minor + 4, 7],
-  [major + 1, 0, 0], [major + 2, 6, 11], [26, 6, 11],
+  [major + 1, 0, 0], [major + 2, 6, 11], [major + 3, 6, 11],
 ];
 const scopes = [['npm', dependency], ['npm', 'next'], ['npm', '@types/react']];
 const states = scopes.flatMap(([ecosystem, name]) => [false, true].flatMap(security =>
@@ -55,6 +55,11 @@ function verify(candidate) {
   for (const s of states) assert.equal(candidate(s), oracle(s), JSON.stringify(s));
 }
 verify(eligible);
+
+// Historical regression is independent of the live pin. Future aligned Node
+// upgrades cannot turn this old event into a non-upward live candidate.
+assert.equal(updateType(stable('24.19.4'), stable('26.6.11')), 'version-update:semver-major');
+assert.ok(ignored.includes(updateType(stable('24.19.4'), stable('26.6.11'))));
 for (const mutant of [
   () => true, // drops compatibility restriction
   s => !targeted(s) || !excluded(s), // incorrectly blocks security updates

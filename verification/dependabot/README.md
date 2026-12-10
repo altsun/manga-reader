@@ -30,3 +30,8 @@ urgent manual triage (upgrade runtime/parser together or find a compatible fix);
 never bypass compatibility CI merely because a PR fixes a vulnerability.
 Review/remove the restriction whenever runtime or parser support changes.
 No dependency, lockfile, schedule, permissions or deployment change is needed.
+
+The historical 24.19.4 → 26.6.11 regression is checked separately from the
+live candidate model. The live matrix derives every release from its current
+pin, so it also runs when an aligned Node/types upgrade reaches or exceeds
+26.6.11. This remains an offline policy model, not a live Dependabot run.
