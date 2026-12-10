@@ -33,6 +33,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Verify Dependabot policy
+        run: node verification/dependabot/check.mjs
       - run: pnpm test
       - name: Neon HTTP contract tests (offline)
         run: pnpm test:catalog:neon-http
