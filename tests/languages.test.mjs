@@ -344,7 +344,7 @@ test("Google callback signs in a verified reader and returns to their manga", as
     },
   });
   const response = await route.GET(new Request("https://reader.example/api/auth/callback/google?state=state-value&code=test"));
-  assert.equal(response.headers.get("location"), "https://reader.example/manga/book?lang=en");
+  assert.equal(response.headers.get("location"), "/manga/book?lang=en");
   assert.deepEqual(JSON.parse(cookies.get("session")), { sub: "reader-a", email: "reader@example.com" });
   assert.equal(cookies.has("state"), false);
 });
