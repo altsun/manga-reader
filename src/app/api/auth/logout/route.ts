@@ -7,5 +7,5 @@ export async function POST(req: Request) {
   const store = await cookies();
   store.delete(SESSION_COOKIE);
   store.delete(PROGRESS_ACCOUNT_COOKIE);
-  return Response.redirect(new URL("/", req.url), 303);
+  return new Response(null, { status: 303, headers: { Location: "/" } });
 }
