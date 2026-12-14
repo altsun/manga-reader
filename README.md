@@ -84,15 +84,17 @@ logs the error and the file remains on Drive but is no longer listed in the cata
   translation progress. Without Neon or the translator URL, the transfer buttons are disabled and
   existing reading/upload behavior is unchanged.
 
-Formal verification of the one-time authorization protocol:
+Formal verification of the one-time authorization protocol and browser launch fallback:
 
 ```bash
 pnpm verify:formal
 ```
 
-The finite-state model checks single use, immutable scope, origin/CORS gating, expiry, quotas,
+The finite-state models check single use, immutable scope, origin/CORS gating, expiry, quotas,
 revocation, and stopping behavior. Specification, code mapping, assumptions, and unverified
-boundaries are in `verification/formal/transfer.spec.md`.
+boundaries are in `verification/formal/transfer.spec.md`. The browser launch model checks
+popup isolation and the same-tab fallback when popups are blocked or closed; its specification
+is in `verification/formal/launch.spec.md`.
 
 ## Deploy to Vercel
 

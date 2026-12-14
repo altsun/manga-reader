@@ -71,13 +71,13 @@ Kiểm tra: `pnpm test`, `pnpm exec tsc --noEmit`, `pnpm lint`.
 - Đây là luồng một chiều: ảnh được lưu vào project của translator; reader không biết tiến độ dịch.
 - **Nếu môi trường chưa có Neon hoặc biến cấu hình, các nút bị vô hiệu hóa và phần đọc/upload hiện tại không bị ảnh hưởng.**
 
-Kiểm chứng hình thức cho giao thức quyền một lần:
+Kiểm chứng hình thức cho giao thức quyền một lần và luồng mở tab dự phòng:
 
 ```bash
 pnpm verify:formal
 ```
 
-Mô hình hữu hạn kiểm tra tính dùng một lần, phạm vi bất biến, CORS/origin, hết hạn, quota, revoke và dừng khi lỗi nghiêm trọng. Đặc tả, ánh xạ mã, giả định và phần chưa được mô hình hóa nằm tại `verification/formal/transfer.spec.md`.
+Mô hình hữu hạn kiểm tra tính dùng một lần, phạm vi bất biến, CORS/origin, hết hạn, quota, revoke và dừng khi lỗi nghiêm trọng. Đặc tả, ánh xạ mã, giả định và phần chưa được mô hình hóa nằm tại `verification/formal/transfer.spec.md`. Mô hình mở tab kiểm tra việc cô lập `opener` và phương án mở Translator trong tab hiện tại khi cửa sổ bật lên bị chặn hoặc đã đóng; đặc tả nằm tại `verification/formal/launch.spec.md`.
 
 ## Giới hạn ghi dữ liệu
 
