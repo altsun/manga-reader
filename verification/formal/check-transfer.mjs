@@ -172,7 +172,7 @@ function checkTransition(before, action, outcome) {
     assert.equal(next.scope.chapter, ticket.scope.chapter, "ticket chapter immutable");
     assert.equal((ticket.redeemedAt !== null) <= (next.redeemedAt !== null), true, "ticket redeemed is monotonic");
   }
-  for (const [id, session] of Object.entries(after.sessions)) {
+  for (const session of Object.values(after.sessions)) {
     assert.ok(session.counters.manifest <= QUOTA.manifest, "manifest quota never exceeded");
     assert.ok(session.counters.image <= QUOTA.image, "image quota never exceeded");
     assert.ok(session.lastUsedAt >= session.createdAt, "lastUsed cannot precede creation");
