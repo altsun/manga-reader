@@ -61,6 +61,24 @@ Không phải truyện nào cũng có bản tiếng Việt.
 
 Kiểm tra: `pnpm test`, `pnpm exec tsc --noEmit`, `pnpm lint`.
 
+## Chuyển truyện sang Manga Translator
+
+- Chạy migration `migrations/002_transfer.sql` trên Neon.
+- Đặt `DATABASE_URL` và `MANGA_TRANSLATOR_URL` (origin/path tĩnh của translator, giữ pathname nếu deploy dưới thư mục con).
+- Trong **Quản lý truyện**, admin thấy nút mở project theo từng ngôn ngữ và nút **Dịch chương này** trên từng chương; người đọc thường không thấy các nút này.
+- Nút tạo mã ngẫu nhiên một lần, lưu hash trong Neon, hết hạn sau 2 phút. Translator đổi mã thành phiên chỉ có quyền với đúng truyện/ngôn ngữ (và đúng chương nếu mở từ dòng chương), hết hạn sau 15 phút không hoạt động hoặc tối đa 60 phút.
+- API chuyển chỉ trả CORS cho đúng origin translator, xác thực bằng bearer token trong bộ nhớ, không dùng cookie admin cross-site, không mở endpoint liệt kê catalog hoặc proxy URL tổng quát. Hạn mức mặc định: 10 mã/phút, 500 request manifest và 5000 ảnh/phiên.
+- Đây là luồng một chiều: ảnh được lưu vào project của translator; reader không biết tiến độ dịch.
+- **Nếu môi trường chưa có Neon hoặc biến cấu hình, các nút bị vô hiệu hóa và phần đọc/upload hiện tại không bị ảnh hưởng.**
+
+Kiểm chứng hình thức cho giao thức quyền một lần:
+
+```bash
+pnpm verify:formal
+```
+
+Mô hình hữu hạn kiểm tra tính dùng một lần, phạm vi bất biến, CORS/origin, hết hạn, quota, revoke và dừng khi lỗi nghiêm trọng. Đặc tả, ánh xạ mã, giả định và phần chưa được mô hình hóa nằm tại `verification/formal/transfer.spec.md`.
+
 ## Giới hạn ghi dữ liệu
 
 Quản trị từ một trình duyệt: các tab dùng chung khoá ghi; mỗi tiến trình server cũng xếp hàng các lần sửa index.

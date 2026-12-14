@@ -67,6 +67,33 @@ Drive's `index.json` does not offer a cross-process transaction, so a later writ
 Old files or folders are moved to the trash only after the index is saved. On cleanup failure, the server
 logs the error and the file remains on Drive but is no longer listed in the catalog.
 
+## Transfer to Manga Translator
+
+- Run `migrations/002_transfer.sql` on Neon and set `DATABASE_URL` plus `MANGA_TRANSLATOR_URL`
+  (the static translator URL, preserving any subdirectory path).
+- Administrators see per-language project buttons and a **Translate this chapter** button in manga
+  management only; public reader views do not expose them.
+- Each launch code is random, stored only as a hash, single-use, and expires after two minutes.
+  Redemption creates a session scoped to the selected manga/language (and chapter, when launched
+  from a chapter row), expiring after 15 idle minutes and at most 60 minutes after creation.
+- Transfer APIs return CORS only to the exact configured translator origin, authenticate with an
+  in-memory bearer token, never accept cross-site admin cookies, and expose neither a public catalog
+  listing nor a generic URL proxy. Defaults are 10 codes/minute, 500 manifest requests/session, and
+  5000 images/session.
+- The flow is one-way: images are copied into a translator project and the reader does not learn
+  translation progress. Without Neon or the translator URL, the transfer buttons are disabled and
+  existing reading/upload behavior is unchanged.
+
+Formal verification of the one-time authorization protocol:
+
+```bash
+pnpm verify:formal
+```
+
+The finite-state model checks single use, immutable scope, origin/CORS gating, expiry, quotas,
+revocation, and stopping behavior. Specification, code mapping, assumptions, and unverified
+boundaries are in `verification/formal/transfer.spec.md`.
+
 ## Deploy to Vercel
 
 Readers who sign in to the same Google account on each device can sync their latest chapter through

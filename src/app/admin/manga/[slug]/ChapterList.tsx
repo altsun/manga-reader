@@ -10,8 +10,17 @@ import { api } from "@/lib/client/upload";
 import type { Chapter, ChapterLanguage } from "@/lib/types";
 import { chapterLanguage, LANGUAGES } from "@/lib/languages";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { TransferButton } from "./TransferButton";
 
-export function ChapterList({ mangaSlug, chapters }: { mangaSlug: string; chapters: Chapter[] }) {
+export function ChapterList({
+  mangaSlug,
+  chapters,
+  translatorConfigured,
+}: {
+  mangaSlug: string;
+  chapters: Chapter[];
+  translatorConfigured: boolean;
+}) {
   const { locale, t } = useUiLanguage();
   const router = useRouter();
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -74,6 +83,15 @@ export function ChapterList({ mangaSlug, chapters }: { mangaSlug: string; chapte
               {uiChapterLabel(locale, chapter)} <span className="text-sm text-muted">· {t("Trang:", "Pages:")} {chapter.pageCount}</span>
             </Link>
             <div className="flex items-center gap-2">
+              <TransferButton
+                mangaSlug={mangaSlug}
+                language={chapterLanguage(chapter)}
+                chapterSlug={chapter.slug}
+                configured={translatorConfigured}
+                className="btn-ghost text-sm"
+              >
+                {t("Dịch chương này", "Translate this chapter")}
+              </TransferButton>
               <select
                 className="input text-sm"
                 aria-label={t(`Ngôn ngữ chương ${chapter.number}`, `Language for chapter ${chapter.number}`)}
