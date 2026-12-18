@@ -22,7 +22,7 @@ jobs:
           - 55432:5432
         options: >-
           --health-cmd "pg_isready -U manga_catalog_test -d manga_catalog_test"
-          --health-interval 2s
+          --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     steps:
