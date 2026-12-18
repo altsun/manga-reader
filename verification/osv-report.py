@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import unicodedata
 import zipfile
 import zlib
 
@@ -130,15 +131,20 @@ def advisory_status(raw):
         if pkg["ecosystem"] != "npm":
             continue
         name = pkg["name"]
-        if name != "*" and not re.fullmatch(ADVISORY_NAME, name):
+        # Accept historical registry labels and explicit non-SemVer versions
+        # as data, without treating either as evidence of usable npm matching.
+        if any(character.isspace() or unicodedata.category(character) in ("Cc", "Cf", "Cs")
+               for character in name):
             raise ValueError("invalid npm package name")
-        if any(not re.fullmatch(VERSION, v) for v in versions):
+        if any(not v.strip() for v in versions):
             raise ValueError("invalid npm versions")
         # Validate each range, including malformed ranges accompanying an explicit version.
         range_usable = False
         for span, events in decoded_ranges:
             range_usable |= npm_range(span, events)
-        usable |= (name != "*" and (bool(versions) or range_usable))
+        usable |= bool(re.fullmatch(ADVISORY_NAME, name)) and (
+            any(re.fullmatch(VERSION, v) for v in versions) or range_usable
+        )
     return identifier, usable and "withdrawn" not in advisory
 
 
@@ -367,10 +373,30 @@ packages:
         "semver-short": [{"package": package, "ranges": [{"type": "SEMVER", "events": short_events}]}],
         "legacy-uppercase": [{"package": {**package, "name": "FixtureReader"}, "ranges": [semver]}],
         "legacy-uppercase-scoped": [{"package": {**package, "name": "@Fixture/Reader"}, "ranges": [semver]}],
+        "legacy-unscoped-slash-only": [{
+            "package": {**package, "name": "legacy/package"}, "ranges": [semver],
+        }],
+        "legacy-names-with-canonical": [
+            ranged,
+            {"package": {**package, "name": "legacy/package"}, "ranges": [semver]},
+            {"package": {**package, "name": "vendor:historic-label"}, "ranges": [semver]},
+        ],
+        "short-explicit-only": [{"package": package, "versions": ["12.0"]}],
+        "short-explicit-with-canonical": [literal, {"package": package, "versions": ["12.0"]}],
+        "unicode-control-with-canonical": [
+            ranged, {"package": {**package, "name": "legacy\u0080label"}, "ranges": [semver]},
+        ],
+        "unicode-format-with-canonical": [
+            ranged, {"package": {**package, "name": "legacy\u200blabel"}, "ranges": [semver]},
+        ],
+        "unicode-surrogate-with-canonical": [
+            ranged, {"package": {**package, "name": "legacy\ud800label"}, "ranges": [semver]},
+        ],
         "broken-advisory-name": [{"package": {**package, "name": "Fixture Reader"}, "ranges": [semver]}],
     })
     positive_shapes = {"explicit-version", "semver-range", "ecosystem-range", "mixed",
-                       "ecosystem-short", "ecosystem-opaque", "legacy-uppercase", "legacy-uppercase-scoped"}
+                       "ecosystem-short", "ecosystem-opaque", "legacy-uppercase", "legacy-uppercase-scoped",
+                       "legacy-names-with-canonical", "short-explicit-with-canonical"}
     archive_cases = 0
     for shape, stamp, withdrawn, age in product(shapes, (modified, None, "2026-13-01T00:00:00Z"),
                                                 (False, True), (-1, 0, 7, 8)):
