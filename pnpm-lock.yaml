@@ -198,8 +198,8 @@ importers:
         specifier: ^1.14.20
         version: 1.14.20
       '@neon/env':
-        specifier: ^2.1.23
-        version: 2.1.23
+        specifier: ^2.1.24
+        version: 2.1.24
       '@neondatabase/serverless':
         specifier: ^1.2.2
         version: 1.2.2
@@ -666,13 +666,21 @@ packages:
     resolution: {integrity: sha512-ttSF9BmUfEgnDdRuLm2bWYD27/+myvGODfjtKFxcxaK19fimIRKzF+KAFQkZTsx5yHTLMC2XJwwSsXZHOk/GEA==}
     engines: {node: '>=20.19.0'}
 
-  '@neon/env@2.1.23':
-    resolution: {integrity: sha512-jBBKQrBqJYFph/i0RPkTEof+3AkEuBp3u6FZU/mxxa6+OFbLGXBhTUr4qCThV3IJdfRLRS9s40JP8CDHHvouRw==}
+  '@neon/config@1.14.21':
+    resolution: {integrity: sha512-bTzwVkq5P4vL/1Pr3JREKGrB/9alc6Ue9EnBXNOdi1rZoqmN4NBg4yIWiy+sivX9CZPNc3OWuBNF+zvBOBuNcA==}
+    engines: {node: '>=20.19.0'}
+
+  '@neon/env@2.1.24':
+    resolution: {integrity: sha512-RHXVqjx15NmDQmvNXRGSjDW3cZDy3eNHIAPUmMyMCBSaDOMnraEJ4tlTKbwGqvPsNKX300JoBGudb2iiuZ7UWQ==}
     engines: {node: '>=20.19.0'}
     hasBin: true
 
   '@neon/sdk@7.23.1':
     resolution: {integrity: sha512-9apiotTOJT0Gc+TZBLmfSlABsw56nLzhhIKD4cqVL3hMqqM3KVwx5RZEE3IkQ7JU6BqEzR5FJgIZ1urj+dyVFg==}
+    engines: {node: '>=20.19.0'}
+
+  '@neon/sdk@7.24.0':
+    resolution: {integrity: sha512-QzGZ9rfDtOrR+2zKRB24ipJkGoRzR74WUjXVHNh5Sihz5vOOIWsOVjMmAAhLMt8nEE6NLf25Yqc3fQYCYSaQeA==}
     engines: {node: '>=20.19.0'}
 
   '@neondatabase/serverless@1.2.2':
@@ -2818,15 +2826,23 @@ snapshots:
       jiti: 2.7.0
       zod: 4.6.7
 
-  '@neon/env@2.1.23':
+  '@neon/config@1.14.21':
     dependencies:
-      '@neon/config': 1.14.20
+      '@neon/sdk': 7.24.0
+      jiti: 2.7.0
+      zod: 4.6.7
+
+  '@neon/env@2.1.24':
+    dependencies:
+      '@neon/config': 1.14.21
       yargs: 18.2.0
       zod: 4.6.7
     optionalDependencies:
       '@napi-rs/keyring': 1.3.0
 
   '@neon/sdk@7.23.1': {}
+
+  '@neon/sdk@7.24.0': {}
 
   '@neondatabase/serverless@1.2.2': {}
 
