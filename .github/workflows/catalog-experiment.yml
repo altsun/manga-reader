@@ -35,6 +35,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify Dependabot policy
         run: node verification/dependabot/check.mjs
+      - name: Verify OSV coverage and advisory-report policy (synthetic, offline)
+        run: python3 verification/osv-report.py check pnpm-lock.yaml
       - run: pnpm test
       - name: Neon HTTP contract tests (offline)
         run: pnpm test:catalog:neon-http
