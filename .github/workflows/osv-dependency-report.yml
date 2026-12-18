@@ -1,0 +1,65 @@
+name: OSV offline dependency report (advisory)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: osv-dependency-report
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.repository == 'altsun/manga-reader' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Collect advisory verdict for the exact tracked lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'echo "NOT SCANNED (operational error)"' ERR
+          umask 077
+          image='ghcr.io/google/osv-scanner:v2.8.0@sha256:50fc3820dc8119bb4475c8d2ae4a0c9483b66335595a9e0efa4dad230faa5b90'
+          lock=pnpm-lock.yaml
+          temp=$(mktemp -d)
+          trap 'rm -rf -- "$temp"' EXIT
+          exported="$temp/locks"
+          cache="$temp/cache"
+          db="$cache/osv-scalibr/npm/all.zip"
+          header="$temp/npm.headers"
+          mkdir -p "$exported" "$(dirname "$db")"
+          printf '\n' >"$exported/osv-scanner.toml"
+          if [[ $(git ls-tree HEAD -- "$lock" | cut -d' ' -f1) != 100644 ]] ||
+             ! git show "HEAD:$lock" >"$exported/$lock" ||
+             ! python3 verification/osv-report.py check "$exported/$lock"; then
+            echo 'NOT SCANNED (unsupported or unavailable tracked lockfile)'
+            exit 2
+          fi
+          # The networked steps receive no repository, package names or credentials.
+          if ! status=$(curl --silent --fail --proto '=https' --max-time 180 --max-filesize 536870912 \
+               --dump-header "$header" --output "$db" --write-out '%{http_code}' \
+               https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip) ||
+             [[ "$status" != 200 || ! -s "$db" ]] ||
+             ! timeout 120s python3 verification/osv-report.py db "$header" "$db"; then
+            echo 'NOT SCANNED (fresh intact npm advisory database unavailable)'
+            exit 2
+          fi
+          if ! docker pull --platform=linux/amd64 "$image" >"$temp/pull.log" 2>&1; then
+            echo 'NOT SCANNED (pinned scanner unavailable)'
+            exit 2
+          fi
+          chmod -R a+rX "$exported" "$cache"
+          code=0
+          timeout 180s docker run --rm --platform=linux/amd64 --network=none --cap-drop=ALL --read-only \
+            --security-opt=no-new-privileges --user 65534:65534 \
+            --tmpfs /tmp:rw,nosuid,nodev --env HOME=/tmp --env OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/db \
+            --mount "type=bind,src=$exported,dst=/locks,readonly" \
+            --mount "type=bind,src=$cache,dst=/db,readonly" \
+            --workdir /locks "$image" scan source --offline --all-packages --format=json --verbosity=warn \
+            --config /locks/osv-scanner.toml --lockfile "/locks/$lock" \
+            >"$temp/report.json" 2>"$temp/scanner.log" || code=$?
+          # Raw receipt never leaves scratch storage. Findings are advisory;
+          # an operationally incomplete scan exits nonzero and is never clean.
+          python3 verification/osv-report.py "$exported/$lock" "$code" "$temp/report.json" "$temp/scanner.log"
