@@ -37,13 +37,34 @@ def database_accepted(headers, now, archive):
             return False
         with zipfile.ZipFile(archive) as db:
             entries = db.infolist()
-            return (0 < len(entries) <= 250_000
+            intact = (0 < len(entries) <= 250_000
                     and len({entry.filename for entry in entries}) == len(entries)
                     and sum(entry.file_size for entry in entries) <= 2 * 1024**3
                     and any(not entry.is_dir() and entry.file_size for entry in entries)
                     and db.testzip() is None)
+            if not intact:
+                return False
+            active = False
+            for entry in entries:
+                if entry.is_dir():
+                    continue
+                if not entry.filename.endswith(".json") or not 0 < entry.file_size <= 16 * 1024**2:
+                    return False
+                advisory = json.loads(db.read(entry))
+                if not isinstance(advisory, dict) or not isinstance(advisory.get("id"), str) or not advisory["id"].strip():
+                    return False
+                affected = advisory.get("affected", [])
+                if not isinstance(affected, list):
+                    return False
+                for item in affected:
+                    if not isinstance(item, dict) or not isinstance(item.get("package"), dict):
+                        return False
+                    pkg = item["package"]
+                    active |= (not advisory.get("withdrawn") and pkg.get("ecosystem") == "npm"
+                               and isinstance(pkg.get("name"), str) and bool(pkg["name"].strip()))
+            return active
     except (OSError, TypeError, ValueError, OverflowError, RuntimeError,
-            zipfile.BadZipFile, NotImplementedError, EOFError, zlib.error):
+            zipfile.BadZipFile, NotImplementedError, EOFError, RecursionError, zlib.error):
         return False
 
 
@@ -166,17 +187,26 @@ packages:
                    "errors": ["incomplete"] if errors else []}
         assert classify(expected, code, receipt) == accepted.get(key, UNKNOWN), key
         cases += 1
-    cache = BytesIO()
-    with zipfile.ZipFile(cache, "w") as db:
-        db.writestr("FAKE-FIXTURE-1.json", "{}")
+    def archive(content):
+        cache = BytesIO()
+        with zipfile.ZipFile(cache, "w") as db:
+            db.writestr("FAKE-FIXTURE-1.json", content)
+        return cache
+
+    active = '{"id":"FAKE-FIXTURE-1","affected":[{"package":{"ecosystem":"npm","name":"fixture"}}]}'
+    cache = archive(active)
     now = dt.datetime(2026, 12, 18, tzinfo=dt.timezone.utc)
     fresh = "Last-Modified: " + format_datetime(now, usegmt=True)
     old = "Last-Modified: " + format_datetime(now - dt.timedelta(days=8), usegmt=True)
     assert database_accepted(fresh, now, cache)
     assert not database_accepted(old, now, cache)
     assert not database_accepted(fresh, now, BytesIO(b"bad ZIP"))
+    # Both are well-formed ZIP archives and have a good timestamp.
+    assert not database_accepted(fresh, now, archive('{"id": broken'))
+    withdrawn = active.replace('{"id"', '{"withdrawn":"2026-12-17T00:00:00Z","id"')
+    assert not database_accepted(fresh, now, archive(withdrawn))
     count = len(inventory(path.read_text(encoding="utf-8")))
-    print(f"{cases} receipt states, 5 lock rejection controls, 3 archive cases; {count} package keys")
+    print(f"{cases} receipt states, 5 lock rejection controls, 5 archive cases; {count} package keys")
 
 
 def main(args):
