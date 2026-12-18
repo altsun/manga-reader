@@ -26,6 +26,8 @@ import zlib
 LOCK = "pnpm-lock.yaml"
 UNKNOWN = "NOT SCANNED"
 NAME = r"(?:@[a-z0-9._-]+/)?[a-z0-9._-]+"
+ADVISORY_NAME = r"(?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+"
+ECOSYSTEM_SHORT_VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?"
 KEY = re.compile(rf"  ('?)({NAME})@({VERSION})\1:[ ]*(?:\{{\}})?$")
 
@@ -75,7 +77,10 @@ def npm_range(span, events):
         return False
     kinds = set()
     for kind, value in events:
-        if not (re.fullmatch(VERSION, value) or (kind, value) in (("introduced", "0"), ("limit", "*"))):
+        # OSV npm ecosystem records can retain abbreviated numeric endpoints.
+        # Keep SEMVER and exact lock/package versions on the existing grammar.
+        legacy = span["type"] == "ECOSYSTEM" and re.fullmatch(ECOSYSTEM_SHORT_VERSION, value)
+        if not (legacy or re.fullmatch(VERSION, value) or (kind, value) in (("introduced", "0"), ("limit", "*"))):
             raise ValueError("invalid npm range endpoint")
         kinds.add(kind)
     if "introduced" not in kinds or {"fixed", "last_affected"} <= kinds:
@@ -122,7 +127,7 @@ def advisory_status(raw):
         if pkg["ecosystem"] != "npm":
             continue
         name = pkg["name"]
-        if name != "*" and not re.fullmatch(NAME, name):
+        if name != "*" and not re.fullmatch(ADVISORY_NAME, name):
             raise ValueError("invalid npm package name")
         if any(not re.fullmatch(VERSION, v) for v in versions):
             raise ValueError("invalid npm versions")
@@ -270,7 +275,7 @@ packages:
     assert inventory(app) == {("@fixture/reader", "1.2.3")}
     for invalid in (tools, full.replace("@1.2.3", "@file:local"),
                     full.replace("'9.0'", "'8.0'", 1), full + "---\n",
-                    full + "  '@fixture/reader@1.2.3': {}\n"):
+                    full + "  '@fixture/reader@1.2.3': {}\n", full.replace("@fixture/reader", "@Fixture/Reader")):
         try:
             inventory(invalid)
         except ValueError:
@@ -324,7 +329,16 @@ packages:
         "string-ranges-pypi": [ranged, {"package": {"ecosystem": "PyPI", "name": "fixture"}, "ranges": "broken"}],
         "string-ranges-git": [ranged, {"ranges": "broken"}],
     }
-    positive_shapes = {"explicit-version", "semver-range", "ecosystem-range", "mixed"}
+    short_events = [{"introduced": "13.0"}, {"fixed": "14.2.30"}]
+    shapes.update({
+        "ecosystem-short": [{"package": package, "ranges": [{"type": "ECOSYSTEM", "events": short_events}]}],
+        "semver-short": [{"package": package, "ranges": [{"type": "SEMVER", "events": short_events}]}],
+        "legacy-uppercase": [{"package": {**package, "name": "FixtureReader"}, "ranges": [semver]}],
+        "legacy-uppercase-scoped": [{"package": {**package, "name": "@Fixture/Reader"}, "ranges": [semver]}],
+        "broken-advisory-name": [{"package": {**package, "name": "Fixture Reader"}, "ranges": [semver]}],
+    })
+    positive_shapes = {"explicit-version", "semver-range", "ecosystem-range", "mixed",
+                       "ecosystem-short", "legacy-uppercase", "legacy-uppercase-scoped"}
     archive_cases = 0
     for shape, stamp, withdrawn, age in product(shapes, (modified, None, "2026-13-01T00:00:00Z"),
                                                 (False, True), (-1, 0, 7, 8)):
@@ -349,7 +363,7 @@ packages:
     assert not database_accepted(fresh, now, archive(good.replace('"modified":', '"summary":42,"modified":')))
     archive_cases += 6
     count = len(inventory(path.read_text(encoding="utf-8")))
-    print(f"{cases} receipt states, 5 lock rejection controls, {archive_cases} archive cases; {count} package keys")
+    print(f"{cases} receipt states, 6 lock rejection controls, {archive_cases} archive cases; {count} package keys")
 
 
 def main(args):
