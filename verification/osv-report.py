@@ -27,7 +27,6 @@ LOCK = "pnpm-lock.yaml"
 UNKNOWN = "NOT SCANNED"
 NAME = r"(?:@[a-z0-9._-]+/)?[a-z0-9._-]+"
 ADVISORY_NAME = r"(?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+"
-ECOSYSTEM_SHORT_VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?"
 KEY = re.compile(rf"  ('?)({NAME})@({VERSION})\1:[ ]*(?:\{{\}})?$")
 
@@ -77,10 +76,10 @@ def npm_range(span, events):
         return False
     kinds = set()
     for kind, value in events:
-        # OSV npm ecosystem records can retain abbreviated numeric endpoints.
-        # Keep SEMVER and exact lock/package versions on the existing grammar.
-        legacy = span["type"] == "ECOSYSTEM" and re.fullmatch(ECOSYSTEM_SHORT_VERSION, value)
-        if not (legacy or re.fullmatch(VERSION, value) or (kind, value) in (("introduced", "0"), ("limit", "*"))):
+        # ECOSYSTEM endpoints are opaque version strings per the OSV schema.
+        # Leave their interpretation to the pinned scanner; this is a shape check.
+        ecosystem_version = span["type"] == "ECOSYSTEM" and bool(value.strip())
+        if not (ecosystem_version or re.fullmatch(VERSION, value) or (kind, value) in (("introduced", "0"), ("limit", "*"))):
             raise ValueError("invalid npm range endpoint")
         kinds.add(kind)
     if "introduced" not in kinds or {"fixed", "last_affected"} <= kinds:
@@ -324,6 +323,12 @@ packages:
         "fixed-only": [{"package": package, "ranges": [{"type": "SEMVER", "events": [{"fixed": "1.2.4"}]}]}],
         "bad-event": [{"package": package, "ranges": [
             {"type": "SEMVER", "events": [{"introduced": "invalid"}]}]}],
+        "ecosystem-opaque": [{"package": package, "ranges": [
+            {"type": "ECOSYSTEM", "events": [{"introduced": "vendor/build-4"}, {"fixed": "epoch:4.2.1"}]}]}],
+        "ecosystem-blank": [{"package": package, "ranges": [
+            {"type": "ECOSYSTEM", "events": [{"introduced": "  "}]}]}],
+        "ecosystem-number": [{"package": package, "ranges": [
+            {"type": "ECOSYSTEM", "events": [{"introduced": 13.0}]}]}],
         "bad-version": [{"package": package, "versions": [" "]}],
         "string-ranges": [{"package": package, "ranges": "broken"}],
         "string-ranges-pypi": [ranged, {"package": {"ecosystem": "PyPI", "name": "fixture"}, "ranges": "broken"}],
@@ -338,7 +343,7 @@ packages:
         "broken-advisory-name": [{"package": {**package, "name": "Fixture Reader"}, "ranges": [semver]}],
     })
     positive_shapes = {"explicit-version", "semver-range", "ecosystem-range", "mixed",
-                       "ecosystem-short", "legacy-uppercase", "legacy-uppercase-scoped"}
+                       "ecosystem-short", "ecosystem-opaque", "legacy-uppercase", "legacy-uppercase-scoped"}
     archive_cases = 0
     for shape, stamp, withdrawn, age in product(shapes, (modified, None, "2026-13-01T00:00:00Z"),
                                                 (False, True), (-1, 0, 7, 8)):
