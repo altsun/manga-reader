@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import unicodedata
 import zipfile
 import zlib
 
@@ -132,7 +133,7 @@ def advisory_status(raw):
         name = pkg["name"]
         # Accept historical registry labels and explicit non-SemVer versions
         # as data, without treating either as evidence of usable npm matching.
-        if any(character.isspace() or ord(character) < 32 or ord(character) == 127
+        if any(character.isspace() or unicodedata.category(character) in ("Cc", "Cf", "Cs")
                for character in name):
             raise ValueError("invalid npm package name")
         if any(not v.strip() for v in versions):
@@ -382,6 +383,15 @@ packages:
         ],
         "short-explicit-only": [{"package": package, "versions": ["12.0"]}],
         "short-explicit-with-canonical": [literal, {"package": package, "versions": ["12.0"]}],
+        "unicode-control-with-canonical": [
+            ranged, {"package": {**package, "name": "legacy\u0080label"}, "ranges": [semver]},
+        ],
+        "unicode-format-with-canonical": [
+            ranged, {"package": {**package, "name": "legacy\u200blabel"}, "ranges": [semver]},
+        ],
+        "unicode-surrogate-with-canonical": [
+            ranged, {"package": {**package, "name": "legacy\ud800label"}, "ranges": [semver]},
+        ],
         "broken-advisory-name": [{"package": {**package, "name": "Fixture Reader"}, "ranges": [semver]}],
     })
     positive_shapes = {"explicit-version", "semver-range", "ecosystem-range", "mixed",
