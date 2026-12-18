@@ -5,6 +5,8 @@ The finite model independently specifies complete two-package coverage,
 source identity, scanner exit codes, error presence and finding presence.
 The known-answer fixture has a toolchain document and an application
 second document. Missing, extra, and malformed inputs fail closed.
+Archive fixtures independently cover timestamp, withdrawal, freshness and
+npm record shape, including valid ZIPs with unusable advisory contents.
 This is a bounded model of the report contract, not a proof of OSV, YAML
 parsing in general, or an absence of vulnerabilities. CI does not run OSV.
 """
@@ -26,6 +28,88 @@ VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?"
 KEY = re.compile(rf"  ('?)({NAME})@({VERSION})\1:[ ]*(?:\{{\}})?$")
 
 
+def strict_json_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate advisory field")
+        obj[key] = value
+    return obj
+
+
+def invalid_json_constant(_):
+    raise ValueError("invalid JSON constant")
+
+
+def timestamp(value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z", value
+    ):
+        raise ValueError("incorrect OSV timestamp")
+    dt.datetime.fromisoformat(value)
+
+
+def npm_range(span):
+    if not isinstance(span, dict) or span.get("type") not in ("SEMVER", "ECOSYSTEM", "GIT"):
+        raise ValueError("invalid OSV range type")
+    if span["type"] == "GIT":  # Not evaluable against the npm versions in this lockfile.
+        return False
+    events = span.get("events")
+    if not isinstance(events, list) or not events:
+        raise ValueError("missing OSV range events")
+    kinds = set()
+    for event in events:
+        if not isinstance(event, dict) or len(event) != 1:
+            raise ValueError("invalid OSV range event")
+        kind, value = next(iter(event.items()))
+        if (kind not in ("introduced", "fixed", "last_affected", "limit")
+                or not isinstance(value, str)
+                or not (re.fullmatch(VERSION, value) or (kind, value) in (("introduced", "0"), ("limit", "*")))):
+            raise ValueError("invalid npm range endpoint")
+        kinds.add(kind)
+    if "introduced" not in kinds or {"fixed", "last_affected"} <= kinds:
+        raise ValueError("invalid OSV range event set")
+    return True
+
+
+def advisory_status(raw):
+    advisory = json.loads(raw, object_pairs_hook=strict_json_object, parse_constant=invalid_json_constant)
+    identifier = advisory.get("id") if isinstance(advisory, dict) else None
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", identifier):
+        raise ValueError("invalid OSV identifier")
+    timestamp(advisory.get("modified"))
+    if "withdrawn" in advisory:
+        timestamp(advisory["withdrawn"])
+    affected = advisory.get("affected", [])
+    if not isinstance(affected, list):
+        raise ValueError("invalid OSV affected list")
+    usable = False
+    for item in affected:
+        if not isinstance(item, dict):
+            raise ValueError("invalid OSV affected entry")
+        if "package" not in item:  # OSV allows separate repository-only GIT entries.
+            continue
+        pkg = item["package"]
+        if not isinstance(pkg, dict) or any(not isinstance(pkg.get(k), str) or not pkg[k].strip()
+                                           for k in ("ecosystem", "name")):
+            raise ValueError("invalid OSV package")
+        if pkg["ecosystem"] != "npm":
+            continue
+        name = pkg["name"]
+        if name != "*" and not re.fullmatch(NAME, name):
+            raise ValueError("invalid npm package name")
+        versions, ranges = item.get("versions", []), item.get("ranges", [])
+        if not isinstance(versions, list) or any(not isinstance(v, str) or not re.fullmatch(VERSION, v)
+                                                for v in versions) or not isinstance(ranges, list):
+            raise ValueError("invalid npm versions or ranges")
+        # Validate each range, including malformed ranges accompanying an explicit version.
+        range_usable = False
+        for span in ranges:
+            range_usable |= npm_range(span)
+        usable |= (name != "*" and (bool(versions) or range_usable))
+    return identifier, usable and "withdrawn" not in advisory
+
+
 def database_accepted(headers, now, archive):
     values = [line.partition(":")[2].strip() for line in headers.splitlines()
               if line.lower().startswith("last-modified:")]
@@ -37,31 +121,26 @@ def database_accepted(headers, now, archive):
             return False
         with zipfile.ZipFile(archive) as db:
             entries = db.infolist()
-            intact = (0 < len(entries) <= 250_000
-                    and len({entry.filename for entry in entries}) == len(entries)
-                    and sum(entry.file_size for entry in entries) <= 2 * 1024**3
-                    and any(not entry.is_dir() and entry.file_size for entry in entries)
-                    and db.testzip() is None)
-            if not intact:
+            if (not 0 < len(entries) <= 250_000
+                    or len({entry.filename for entry in entries}) != len(entries)
+                    or sum(entry.file_size for entry in entries) > 2 * 1024**3):
                 return False
-            active = False
+            active, identifiers = False, set()
             for entry in entries:
                 if entry.is_dir():
                     continue
                 if not entry.filename.endswith(".json") or not 0 < entry.file_size <= 16 * 1024**2:
                     return False
-                advisory = json.loads(db.read(entry))
-                if not isinstance(advisory, dict) or not isinstance(advisory.get("id"), str) or not advisory["id"].strip():
+                # Reading the entire bounded member also validates its CRC.
+                with db.open(entry) as member:
+                    raw = member.read(16 * 1024**2 + 1)
+                if len(raw) != entry.file_size:
                     return False
-                affected = advisory.get("affected", [])
-                if not isinstance(affected, list):
+                identifier, usable = advisory_status(raw)
+                if identifier in identifiers:
                     return False
-                for item in affected:
-                    if not isinstance(item, dict) or not isinstance(item.get("package"), dict):
-                        return False
-                    pkg = item["package"]
-                    active |= (not advisory.get("withdrawn") and pkg.get("ecosystem") == "npm"
-                               and isinstance(pkg.get("name"), str) and bool(pkg["name"].strip()))
+                identifiers.add(identifier)
+                active |= usable
             return active
     except (OSError, TypeError, ValueError, OverflowError, RuntimeError,
             zipfile.BadZipFile, NotImplementedError, EOFError, RecursionError, zlib.error):
@@ -187,26 +266,62 @@ packages:
                    "errors": ["incomplete"] if errors else []}
         assert classify(expected, code, receipt) == accepted.get(key, UNKNOWN), key
         cases += 1
-    def archive(content):
+    def archive(*contents):
         cache = BytesIO()
         with zipfile.ZipFile(cache, "w") as db:
-            db.writestr("FAKE-FIXTURE-1.json", content)
+            for index, content in enumerate(contents):
+                db.writestr(f"fixture-{index}.json", content)
         return cache
 
-    active = '{"id":"FAKE-FIXTURE-1","affected":[{"package":{"ecosystem":"npm","name":"fixture"}}]}'
-    cache = archive(active)
     now = dt.datetime(2026, 12, 18, tzinfo=dt.timezone.utc)
     fresh = "Last-Modified: " + format_datetime(now, usegmt=True)
-    old = "Last-Modified: " + format_datetime(now - dt.timedelta(days=8), usegmt=True)
-    assert database_accepted(fresh, now, cache)
-    assert not database_accepted(old, now, cache)
+    modified = "2026-12-17T00:00:00Z"
+    package = {"ecosystem": "npm", "name": "@fixture/reader"}
+    git = {"type": "GIT", "repo": "https://example.invalid/repo",
+           "events": [{"introduced": "0"}]}
+    semver = {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.4"}]}
+    ecosystem = {"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"last_affected": "1.2.3"}]}
+    literal = {"package": package, "versions": ["1.2.3"]}
+    ranged = {"package": package, "ranges": [semver]}
+    shapes = {
+        "explicit-version": [literal],
+        "semver-range": [ranged],
+        "ecosystem-range": [{"package": package, "ranges": [ecosystem]}],
+        "mixed": [{"ranges": [git]}, {"package": {"ecosystem": "PyPI", "name": "fixture"}},
+                  {"package": package}, ranged],
+        "identity-only": [{"package": package}],
+        "empty-range": [{"package": package, "versions": [], "ranges": []}],
+        "git-only": [{"ranges": [git]}, {"package": package, "ranges": [git]}],
+        "fixed-only": [{"package": package, "ranges": [{"type": "SEMVER", "events": [{"fixed": "1.2.4"}]}]}],
+        "bad-event": [{"package": package, "ranges": [
+            {"type": "SEMVER", "events": [{"introduced": "invalid"}]}]}],
+        "bad-version": [{"package": package, "versions": [" "]}],
+    }
+    positive_shapes = {"explicit-version", "semver-range", "ecosystem-range", "mixed"}
+    archive_cases = 0
+    for shape, stamp, withdrawn, age in product(shapes, (modified, None, "2026-13-01T00:00:00Z"),
+                                                (False, True), (-1, 0, 7, 8)):
+        record = {"id": "FAKE-FIXTURE-1", "affected": shapes[shape]}
+        if stamp is not None:
+            record["modified"] = stamp
+        if withdrawn:
+            record["withdrawn"] = modified
+        dated = "Last-Modified: " + format_datetime(now - dt.timedelta(days=age), usegmt=True)
+        cache = archive(json.dumps(record))
+        with zipfile.ZipFile(cache) as fixture_zip:
+            assert fixture_zip.testzip() is None
+        oracle = shape in positive_shapes and stamp == modified and not withdrawn and age in (0, 7)
+        assert database_accepted(dated, now, cache) == oracle, (shape, stamp, withdrawn, age)
+        archive_cases += 1
+    good = json.dumps({"id": "FAKE-FIXTURE-1", "affected": [literal], "modified": modified})
     assert not database_accepted(fresh, now, BytesIO(b"bad ZIP"))
-    # Both are well-formed ZIP archives and have a good timestamp.
-    assert not database_accepted(fresh, now, archive('{"id": broken'))
-    withdrawn = active.replace('{"id"', '{"withdrawn":"2026-12-17T00:00:00Z","id"')
-    assert not database_accepted(fresh, now, archive(withdrawn))
+    assert not database_accepted(fresh, now, archive(good, '{"id": broken'))
+    assert not database_accepted(fresh, now, archive(good, good))
+    assert not database_accepted(fresh, now, archive(good.replace('"id":', '"id":"other","id":')))
+    assert not database_accepted(fresh, now, archive(good.replace('"FAKE-FIXTURE-1"', 'NaN')))
+    archive_cases += 5
     count = len(inventory(path.read_text(encoding="utf-8")))
-    print(f"{cases} receipt states, 5 lock rejection controls, 5 archive cases; {count} package keys")
+    print(f"{cases} receipt states, 5 lock rejection controls, {archive_cases} archive cases; {count} package keys")
 
 
 def main(args):
