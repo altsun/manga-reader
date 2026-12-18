@@ -44,6 +44,10 @@ def invalid_json_constant(_):
     raise ValueError("invalid JSON constant")
 
 
+def decode_json(raw):
+    return json.loads(raw, object_pairs_hook=strict_json_object, parse_constant=invalid_json_constant)
+
+
 def timestamp(value):
     if not isinstance(value, str) or not re.fullmatch(
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z", value
@@ -88,7 +92,7 @@ def npm_range(span, events):
 
 
 def advisory_status(raw):
-    advisory = json.loads(raw, object_pairs_hook=strict_json_object, parse_constant=invalid_json_constant)
+    advisory = decode_json(raw)
     identifier = advisory.get("id") if isinstance(advisory, dict) else None
     if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", identifier):
         raise ValueError("invalid OSV identifier")
@@ -247,6 +251,13 @@ def classify(expected, code, data):
     return {(0, False): "NO MATCHES REPORTED (ADVISORY DECODING NOT VERIFIED)", (1, True): "FINDINGS"}.get((code, found), UNKNOWN)
 
 
+def classify_receipt(expected, code, raw):
+    try:
+        return classify(expected, code, decode_json(raw))
+    except (ValueError, RecursionError):
+        return UNKNOWN
+
+
 def check(path):
     tools = """---
 lockfileVersion: '9.0'
@@ -294,6 +305,22 @@ packages:
                    "errors": ["incomplete"] if errors else []}
         assert classify(expected, code, receipt) == accepted.get(key, UNKNOWN), key
         cases += 1
+    # Add identical duplicates without changing the decoded values under a
+    # permissive parser. Only JSON structure differs from the passing witness.
+    ordinary_receipt = json.dumps({"results": [{"source": {"path": LOCK}, "packages": [
+        {"package": {"name": name, "version": version, "ecosystem": "npm"}}
+        for name, version in sorted(expected)
+    ]}]})
+    assert classify_receipt(expected, 0, ordinary_receipt) == (
+        "NO MATCHES REPORTED (ADVISORY DECODING NOT VERIFIED)"
+    )
+    duplicate_receipts = tuple(ordinary_receipt.replace(token, token + ", " + token, 1)
+                               for token in ('"path": "pnpm-lock.yaml"', '"ecosystem": "npm"'))
+    for duplicate in duplicate_receipts:
+        assert duplicate != ordinary_receipt
+        assert json.loads(duplicate) == json.loads(ordinary_receipt)
+        assert classify_receipt(expected, 0, duplicate) == UNKNOWN
+
     def archive(*contents):
         cache = BytesIO()
         with zipfile.ZipFile(cache, "w") as db:
@@ -368,7 +395,7 @@ packages:
     assert not database_accepted(fresh, now, archive(good.replace('"modified":', '"summary":42,"modified":')))
     archive_cases += 6
     count = len(inventory(path.read_text(encoding="utf-8")))
-    print(f"{cases} receipt states, 6 lock rejection controls, {archive_cases} archive cases; {count} package keys")
+    print(f"{cases} receipt states, 3 JSON receipt controls, 6 lock rejection controls, {archive_cases} archive cases; {count} package keys")
 
 
 def main(args):
@@ -384,7 +411,7 @@ def main(args):
         if (not 0 < receipt.stat().st_size <= 16 * 1024 * 1024 or Path(stderr).stat().st_size or
                 not 0 < source.stat().st_size <= 2 * 1024 * 1024):
             raise ValueError("incomplete scanner receipt")
-        verdict = classify(inventory(source.read_text()), int(code), json.loads(receipt.read_text()))
+        verdict = classify_receipt(inventory(source.read_text()), int(code), receipt.read_text())
     except (OSError, ValueError, RecursionError):
         if args and args[0] in ("check", "db"):
             print("lock or database input validation failed")
