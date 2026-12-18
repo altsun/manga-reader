@@ -6,7 +6,9 @@ source identity, scanner exit codes, error presence and finding presence.
 The known-answer fixture has a toolchain document and an application
 second document. Missing, extra, and malformed inputs fail closed.
 Archive fixtures independently cover timestamp, withdrawal, freshness and
-npm record shape, including valid ZIPs with unusable advisory contents.
+record shape, including valid ZIPs with unusable advisory contents. The
+pinned scanner can silently skip a record rejected by its ProtoJSON decoder;
+package coverage does not establish advisory decoding coverage.
 This is a bounded model of the report contract, not a proof of OSV, YAML
 parsing in general, or an absence of vulnerabilities. CI does not run OSV.
 """
@@ -49,22 +51,31 @@ def timestamp(value):
     dt.datetime.fromisoformat(value)
 
 
-def npm_range(span):
+def range_events(span):
     if not isinstance(span, dict) or span.get("type") not in ("SEMVER", "ECOSYSTEM", "GIT"):
         raise ValueError("invalid OSV range type")
-    if span["type"] == "GIT":  # Not evaluable against the npm versions in this lockfile.
-        return False
+    if "repo" in span and not isinstance(span["repo"], str):
+        raise ValueError("invalid OSV range repository")
     events = span.get("events")
     if not isinstance(events, list) or not events:
         raise ValueError("missing OSV range events")
-    kinds = set()
+    parsed = []
     for event in events:
         if not isinstance(event, dict) or len(event) != 1:
             raise ValueError("invalid OSV range event")
         kind, value = next(iter(event.items()))
-        if (kind not in ("introduced", "fixed", "last_affected", "limit")
-                or not isinstance(value, str)
-                or not (re.fullmatch(VERSION, value) or (kind, value) in (("introduced", "0"), ("limit", "*")))):
+        if kind not in ("introduced", "fixed", "last_affected", "limit") or not isinstance(value, str):
+            raise ValueError("invalid OSV range event value")
+        parsed.append((kind, value))
+    return parsed
+
+
+def npm_range(span, events):
+    if span["type"] == "GIT":  # Not evaluable against npm versions.
+        return False
+    kinds = set()
+    for kind, value in events:
+        if not (re.fullmatch(VERSION, value) or (kind, value) in (("introduced", "0"), ("limit", "*"))):
             raise ValueError("invalid npm range endpoint")
         kinds.add(kind)
     if "introduced" not in kinds or {"fixed", "last_affected"} <= kinds:
@@ -78,8 +89,16 @@ def advisory_status(raw):
     if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", identifier):
         raise ValueError("invalid OSV identifier")
     timestamp(advisory.get("modified"))
-    if "withdrawn" in advisory:
-        timestamp(advisory["withdrawn"])
+    for key in ("published", "withdrawn"):
+        if key in advisory:
+            timestamp(advisory[key])
+    for key in ("schema_version", "summary", "details"):
+        if key in advisory and not isinstance(advisory[key], str):
+            raise ValueError("invalid advisory text field")
+    for key in ("aliases", "related", "upstream"):
+        values = advisory.get(key, [])
+        if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+            raise ValueError("invalid advisory identifier list")
     affected = advisory.get("affected", [])
     if not isinstance(affected, list):
         raise ValueError("invalid OSV affected list")
@@ -87,25 +106,30 @@ def advisory_status(raw):
     for item in affected:
         if not isinstance(item, dict):
             raise ValueError("invalid OSV affected entry")
+        # The scanner decodes the whole record, including non-npm siblings.
+        versions, ranges = item.get("versions", []), item.get("ranges", [])
+        if not isinstance(versions, list) or any(not isinstance(v, str) for v in versions) or not isinstance(ranges, list):
+            raise ValueError("invalid OSV versions or ranges")
+        decoded_ranges = [(span, range_events(span)) for span in ranges]
         if "package" not in item:  # OSV allows separate repository-only GIT entries.
             continue
         pkg = item["package"]
         if not isinstance(pkg, dict) or any(not isinstance(pkg.get(k), str) or not pkg[k].strip()
                                            for k in ("ecosystem", "name")):
             raise ValueError("invalid OSV package")
+        if "purl" in pkg and not isinstance(pkg["purl"], str):
+            raise ValueError("invalid OSV purl")
         if pkg["ecosystem"] != "npm":
             continue
         name = pkg["name"]
         if name != "*" and not re.fullmatch(NAME, name):
             raise ValueError("invalid npm package name")
-        versions, ranges = item.get("versions", []), item.get("ranges", [])
-        if not isinstance(versions, list) or any(not isinstance(v, str) or not re.fullmatch(VERSION, v)
-                                                for v in versions) or not isinstance(ranges, list):
-            raise ValueError("invalid npm versions or ranges")
+        if any(not re.fullmatch(VERSION, v) for v in versions):
+            raise ValueError("invalid npm versions")
         # Validate each range, including malformed ranges accompanying an explicit version.
         range_usable = False
-        for span in ranges:
-            range_usable |= npm_range(span)
+        for span, events in decoded_ranges:
+            range_usable |= npm_range(span, events)
         usable |= (name != "*" and (bool(versions) or range_usable))
     return identifier, usable and "withdrawn" not in advisory
 
@@ -216,7 +240,7 @@ def classify(expected, code, data):
         found |= bool(advisories)
     if observed != expected:
         return UNKNOWN
-    return {(0, False): "NO KNOWN FINDINGS", (1, True): "FINDINGS"}.get((code, found), UNKNOWN)
+    return {(0, False): "NO MATCHES REPORTED (ADVISORY DECODING NOT VERIFIED)", (1, True): "FINDINGS"}.get((code, found), UNKNOWN)
 
 
 def check(path):
@@ -253,7 +277,7 @@ packages:
             continue
         raise AssertionError("unsupported lock accepted")
 
-    accepted = {(0, 3, True, False, False): "NO KNOWN FINDINGS",
+    accepted = {(0, 3, True, False, False): "NO MATCHES REPORTED (ADVISORY DECODING NOT VERIFIED)",
                 (1, 3, True, False, True): "FINDINGS"}
     packages = (("pnpm", "12.6.0"), ("@fixture/reader", "1.2.3"), ("unexpected", "9.9.9"))
     cases = 0
@@ -296,6 +320,9 @@ packages:
         "bad-event": [{"package": package, "ranges": [
             {"type": "SEMVER", "events": [{"introduced": "invalid"}]}]}],
         "bad-version": [{"package": package, "versions": [" "]}],
+        "string-ranges": [{"package": package, "ranges": "broken"}],
+        "string-ranges-pypi": [ranged, {"package": {"ecosystem": "PyPI", "name": "fixture"}, "ranges": "broken"}],
+        "string-ranges-git": [ranged, {"ranges": "broken"}],
     }
     positive_shapes = {"explicit-version", "semver-range", "ecosystem-range", "mixed"}
     archive_cases = 0
@@ -319,7 +346,8 @@ packages:
     assert not database_accepted(fresh, now, archive(good, good))
     assert not database_accepted(fresh, now, archive(good.replace('"id":', '"id":"other","id":')))
     assert not database_accepted(fresh, now, archive(good.replace('"FAKE-FIXTURE-1"', 'NaN')))
-    archive_cases += 5
+    assert not database_accepted(fresh, now, archive(good.replace('"modified":', '"summary":42,"modified":')))
+    archive_cases += 6
     count = len(inventory(path.read_text(encoding="utf-8")))
     print(f"{cases} receipt states, 5 lock rejection controls, {archive_cases} archive cases; {count} package keys")
 
