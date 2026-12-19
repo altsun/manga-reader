@@ -15,11 +15,11 @@
     "test": "node verification/minimatch-security/check.mjs && node verification/minimatch-security/glob-smoke.mjs && node verification/node-types/check.mjs && node verification/react-runtime/check.mjs && node --test tests/mangadex.test.mjs tests/languages.test.mjs tests/manga-titles.test.mjs tests/manga-index.test.mjs tests/manga-index-race.test.mjs tests/catalog-manga-create.test.mjs tests/public-fetch.test.mjs tests/upload.test.mjs tests/auth-redirect.test.mjs tests/truyenvn.test.mjs tests/image-proxy.test.mjs tests/chapter-page.test.mjs tests/ui-locale.test.mjs tests/transfer.test.mjs tests/transfer-launch.test.mjs"
   },
   "dependencies": {
-    "@neon/config": "^1.14.22",
-    "@neon/env": "^2.1.24",
+    "@neon/config": "^1.16.0",
+    "@neon/env": "^2.1.27",
     "@neondatabase/serverless": "^1.2.2",
     "fflate": "^0.8.4",
-    "next": "16.5.1",
+    "next": "16.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1"
