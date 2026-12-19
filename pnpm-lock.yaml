@@ -195,8 +195,8 @@ importers:
   .:
     dependencies:
       '@neon/config':
-        specifier: ^1.14.22
-        version: 1.14.22
+        specifier: ^1.16.0
+        version: 1.16.0
       '@neon/env':
         specifier: ^2.1.27
         version: 2.1.27
@@ -662,10 +662,6 @@ packages:
       '@emnapi/core': ^1.7.1 || ^2.0.0-alpha.4
       '@emnapi/runtime': ^1.7.1 || ^2.0.0-alpha.4
 
-  '@neon/config@1.14.22':
-    resolution: {integrity: sha512-0rkMkrKyw/Si/ucE9byGP9bHV8Pp0JyhH6vHh3jmFYda8r5lODlU1PA+sJI26YAvrMDKGA6bx78kEoAdY/001Q==}
-    engines: {node: '>=20.19.0'}
-
   '@neon/config@1.16.0':
     resolution: {integrity: sha512-ii4nXpML+qMJempSin9Q4moffg6HDhTIzIFE15FrwHT6ae14e0zJxKk89WHxCkJjSRMh+Q5Y9/hMbMk6lEe7IQ==}
     engines: {node: '>=20.19.0'}
@@ -674,10 +670,6 @@ packages:
     resolution: {integrity: sha512-+9Wylk9OSNDWmoN/U39Sd2E2kpgyfXYNFy3zdsZ44VDeJh1RRYnU561DOYYFSmfi2WmsTwRsDAKqnMNrOHV1lQ==}
     engines: {node: '>=20.19.0'}
     hasBin: true
-
-  '@neon/sdk@7.24.0':
-    resolution: {integrity: sha512-QzGZ9rfDtOrR+2zKRB24ipJkGoRzR74WUjXVHNh5Sihz5vOOIWsOVjMmAAhLMt8nEE6NLf25Yqc3fQYCYSaQeA==}
-    engines: {node: '>=20.19.0'}
 
   '@neon/sdk@7.24.1':
     resolution: {integrity: sha512-pk200zay8zdY4yO5kTOQGr1S0nsKzbWhr8aI6oz4bW7TNELMWO0CV+uJxwtB2wrmS88sl631pr/RhlzBmlo5PQ==}
@@ -2820,12 +2812,6 @@ snapshots:
       '@tybys/wasm-util': 0.10.4
     optional: true
 
-  '@neon/config@1.14.22':
-    dependencies:
-      '@neon/sdk': 7.24.0
-      jiti: 2.7.0
-      zod: 4.6.7
-
   '@neon/config@1.16.0':
     dependencies:
       '@neon/sdk': 7.24.1
@@ -2839,8 +2825,6 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       '@napi-rs/keyring': 1.3.0
-
-  '@neon/sdk@7.24.0': {}
 
   '@neon/sdk@7.24.1': {}
 
