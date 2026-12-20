@@ -10,7 +10,8 @@ record shape, including valid ZIPs with unusable advisory contents. The
 pinned scanner can silently skip a record rejected by its ProtoJSON decoder;
 package coverage does not establish advisory decoding coverage.
 This is a bounded model of the report contract, not a proof of OSV, YAML
-parsing in general, or an absence of vulnerabilities. CI does not run OSV.
+parsing in general, or an absence of vulnerabilities. Ordinary PR CI runs only offline checks.
+The advisory workflow may scan on material main pushes or by main dispatch.
 """
 import datetime as dt
 from email.utils import format_datetime, parsedate_to_datetime
@@ -264,7 +265,139 @@ def classify_receipt(expected, code, raw):
         return UNKNOWN
 
 
+def verify_main_workflow(workflow):
+    """Model the checked-in routing, restricted Bash guard and checkout order."""
+    from subprocess import run
+
+    before_paths = """name: OSV offline dependency report (advisory)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+"""
+    after_paths = """permissions:
+  contents: read
+concurrency:
+  group: osv-dependency-report-${{ github.event_name }}
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.repository == 'altsun/manga-reader' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Require exact main event before checkout
+        shell: bash
+        run: |
+"""
+    after_guard = """      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Collect advisory verdict for the exact tracked lockfile
+        shell: bash
+        run: |
+"""
+    if not workflow.startswith(before_paths) or workflow.count(after_paths) != 1:
+        raise AssertionError("unexpected trigger, privilege, or report job")
+    path_block, rest = workflow[len(before_paths):].split(after_paths, 1)
+    if not re.fullmatch(r"(?:      - '[A-Za-z0-9_./-]+'\n)+", path_block):
+        raise AssertionError("unexpected paths grammar")
+    configured = re.findall(r"'([^']+)'", path_block)
+    if rest.count(after_guard) != 1:
+        raise AssertionError("unexpected checkout or scanner step")
+    guard, scanner = rest.split(after_guard, 1)
+    grammar = r'''          case "\$GITHUB_REPOSITORY:\$GITHUB_REF:\$GITHUB_EVENT_NAME" in
+            [A-Za-z0-9/|:_-]+\) ;;
+            \*\) printf '%s\\n' 'NOT SCANNED \(out-of-scope event\)'; exit 2 ;;
+          esac
+'''
+    if not re.fullmatch(grammar, guard) or any(
+        line.strip() and not line.startswith("          ") for line in scanner.splitlines()
+    ):
+        raise AssertionError("unexpected shell guard or extra step")
+
+    # Independent specification: list the allowed context triples and the
+    # three paths whose membership can make an eligible push material.
+    paths = (
+        "pnpm-lock.yaml", ".github/workflows/osv-dependency-report.yml",
+        "verification/osv-report.py", "docs/README.md", "app/page.tsx", "PNPM-LOCK.YAML",
+    )
+    if len(configured) != 3 or set(configured) != set(paths[:3]):
+        raise AssertionError("unintended configured paths")
+    manual = ("altsun/manga-reader", "refs/heads/main", "workflow_dispatch")
+    automated = ("altsun/manga-reader", "refs/heads/main", "push")
+    cases = permitted = 0
+    for context in product(
+        ("altsun/manga-reader", "altsun/Manga-Reader", "fork/manga-reader"),
+        ("refs/heads/main", "refs/heads/MAIN", "refs/heads/main-next", "refs/heads/feature",
+         "refs/tags/main", "refs/pull/9/merge"),
+        ("push", "workflow_dispatch", "pull_request", "pull_request_target", "schedule", "workflow_run"),
+    ):
+        repo, ref, event = context
+        result = run(
+            ["bash", "--noprofile", "--norc", "-c", guard],
+            env={"GITHUB_REPOSITORY": repo, "GITHUB_REF": ref, "GITHUB_EVENT_NAME": event},
+            capture_output=True, text=True, check=False, timeout=3,
+        )
+        if result.stderr or (result.returncode, result.stdout) not in (
+            (0, ""), (2, "NOT SCANNED (out-of-scope event)\n"),
+        ):
+            raise AssertionError("guard did not return a deliberate verdict")
+        if (result.returncode == 0) != (context in (manual, automated)):
+            raise AssertionError("shell guard changed exact context handling")
+
+        for mask in range(1 << len(paths)):
+            changes = {p for i, p in enumerate(paths) if mask & (1 << i)}
+            scheduled = event == "workflow_dispatch" or (
+                event == "push" and ref == "refs/heads/main" and bool(changes.intersection(configured))
+            )
+            # GitHub expressions perform case-insensitive string comparison;
+            # the actual shell guard must still impose canonical casing.
+            job = repo.lower() == "altsun/manga-reader" and ref.lower() == "refs/heads/main" and (
+                event in ("push", "workflow_dispatch")
+            )
+            want = context == manual or (context == automated and bool(mask & 0b111))
+            observed = scheduled and job and result.returncode == 0
+            if observed != want:
+                raise AssertionError((context, changes))
+            cases += 1
+            permitted += int(observed)
+    if (cases, permitted) != (6912, 120):
+        raise AssertionError("unexpected or vacuous routing state partition")
+    return cases, permitted
+
+
+def check_main_routing(workflow):
+    cases, permitted = verify_main_workflow(workflow)
+    mutations = (
+        ("    branches: [main]", "    branches: [main, feature]", "unexpected trigger"),
+        ("  workflow_dispatch:\n", "  workflow_dispatch:\n  pull_request_target:\n", "unexpected trigger"),
+        ("      - 'pnpm-lock.yaml'\n", "      - 'docs/README.md'\n", "unintended configured paths"),
+        ("  contents: read", "  contents: write", "unexpected trigger"),
+        ("            altsun/manga-reader:refs/heads/main:push|", "            ", "shell guard changed"),
+        ("refs/heads/main:workflow_dispatch) ;;",
+         "refs/heads/main:workflow_dispatch|altsun/manga-reader:refs/heads/MAIN:workflow_dispatch) ;;",
+         "shell guard changed"),
+        ("          ref: ${{ github.sha }}", "          ref: main", "unexpected checkout"),
+    )
+    for old, new, reason in mutations:
+        if workflow.count(old) != 1:
+            raise AssertionError("workflow mutation anchor drift")
+        try:
+            verify_main_workflow(workflow.replace(old, new, 1))
+        except AssertionError as error:
+            if reason not in str(error):
+                raise
+        else:
+            raise AssertionError("workflow mutation survived")
+    print(f"{cases} routing states, {permitted} positive cases, {len(mutations)} rejected workflow mutations")
+
+
 def check(path):
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/osv-dependency-report.yml"
+    check_main_routing(workflow.read_text(encoding="utf-8"))
     tools = """---
 lockfileVersion: '9.0'
 importers:
