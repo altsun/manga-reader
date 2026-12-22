@@ -15,3 +15,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Approval for new technology
 
 Before introducing any technology the project does not already use, explain the proposal and ask the user. Wait for explicit approval before implementing, adding, or configuring it. This applies to new libraries, frameworks, databases, and external services, including free options. Approval to implement a feature does not by itself approve a new technology.
+
+## Shared PR review rule
+
+Read and follow [the shared CodeRabbit PR review rule](.agents/rules/shared/coderabbit.md) when creating or updating a pull request.
+
+Source: [Agent Ops canonical rule](https://github.com/altsun/agent-ops/blob/6f0c8fcab073060cee64319b3311d4fd50867c1f/catalog/rules/core/coderabbit.md).
