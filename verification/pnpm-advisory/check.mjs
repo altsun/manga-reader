@@ -50,7 +50,7 @@ function verifyLock(manifestText, lockText) {
   assert.equal(entry[1], version, 'lockfile specifier must match packageManager');
   assert.equal(entry[2], version, 'lockfile version must match packageManager');
 
-  const packages = [...tool.matchAll(/^  '?(pnpm|@pnpm\/exe(?:\.[a-z0-9-]+)?)@([^':\s]+)'?:$/gm)];
+  const packages = [...tool.matchAll(/^  ['"]?(pnpm|@pnpm\/exe(?:\.[a-z0-9-]+)?)@([^'":\s]+)['"]?:$/gm)];
   assert.ok(packages.some(match => match[1] === 'pnpm'), 'missing locked pnpm package');
   assert.ok(packages.some(match => match[1].startsWith('@pnpm/exe.')),
     'missing locked @pnpm/exe platform packages');
@@ -59,14 +59,14 @@ function verifyLock(manifestText, lockText) {
     assert.equal(locked, version, name + ' package or snapshot must match packageManager');
   }
 
-  const edges = [...tool.matchAll(/^      '?(@pnpm\/exe(?:\.[a-z0-9-]+)?)'?: (\S+)$/gm)];
+  const edges = [...tool.matchAll(/^      ['"]?(@pnpm\/exe(?:\.[a-z0-9-]+)?)['"]?: (\S+)$/gm)];
   assert.ok(edges.length > 0, 'missing @pnpm/exe optional dependency edges');
   for (const [, name, locked] of edges) {
     assert.equal(locked, version, name + ' optional dependency edge must match packageManager');
   }
 
   const outside = [...normalized.matchAll(
-    /^  '?(pnpm|@pnpm\/exe(?:\.[a-z0-9-]+)?)@([^':\s]+)'?:$/gm)];
+    /^  ['"]?(pnpm|@pnpm\/exe(?:\.[a-z0-9-]+)?)@([^'":\s]+)['"]?:$/gm)];
   assert.equal(outside.length, packages.length,
     'pnpm toolchain packages must stay in the packageManagerDependencies document');
   return version;
@@ -96,6 +96,9 @@ assert.equal(verifyLock(manifest, lock.replace(/\n/g, '\r\n')), verified,
 
 // Positive boundary control: the first fixed release is admitted.
 assert.equal(verifyLock(manifestWith('12.10.0'), lock.replaceAll(verified, '12.10.0')), '12.10.0');
+// Double-quoted YAML keys are valid and must still be inspected.
+assert.equal(verifyLock(manifest,
+  lock.replace('  pnpm@' + verified + ':', '  "pnpm@' + verified + '":')), verified);
 
 const controls = [
   [manifestWith('12.6.0'), lock.replaceAll(verified, '12.6.0'), /affected/],
@@ -106,6 +109,10 @@ const controls = [
     /package or snapshot/],
   [manifest, lock.replace("'@pnpm/exe.win32-x64': " + verified, "'@pnpm/exe.win32-x64': 12.6.0"),
     /optional dependency edge/],
+  [manifest, lock.replace('  pnpm@' + verified + ':', '  "pnpm@12.6.0":'),
+    /package or snapshot/],
+  [manifest, lock.replace("      '@pnpm/exe.win32-x64': " + verified,
+    '      "@pnpm/exe.win32-x64": 12.6.0'), /optional dependency edge/],
   [JSON.stringify({ ...JSON.parse(manifest), packageManager: undefined }), lock, /must declare pnpm/],
   [manifestWith('12.30'), lock, /stable pnpm version/],
 ];

@@ -27,13 +27,14 @@ pnpm release is stable and outside the advisory range, that
 that every pnpm and `@pnpm/exe.<platform>` package, snapshot and optional edge
 in the lockfile uses that same release with no older parallel toolchain.
 Sixty finite stable-version cases compare the predicate against an independent
-oracle; the fixed boundary 12.10.0 is a positive control. Negative controls
-reject consistent vulnerable versions, stale specifier and version entries, a
-stale platform package/snapshot and optional edge, a missing `packageManager`
-field and a non-stable version.
+oracle; the fixed boundary 12.10.0 and a valid double-quoted YAML key are
+positive controls. Negative controls reject consistent vulnerable versions,
+stale specifier and version entries, a stale platform package/snapshot and
+optional edge (single- and double-quoted), a missing `packageManager` field
+and a non-stable version.
 
 Local result (2026-12-23, Node 24.24.0, pnpm 12.30.1): the check passed 60
-finite version cases and 8 rejected lockfile/manifest negative controls. The
+finite version cases and 10 rejected lockfile/manifest negative controls. The
 pinned OSV scanner (`ghcr.io/google/osv-scanner:v2.8.0`, npm advisory archive
 Last-Modified 2026-12-22) returned exit 1 with GHSA-jg5c-8mvg-5wph on the old
 12.6.0 lockfile and exit 0 with no matches on the updated lockfile's 495
