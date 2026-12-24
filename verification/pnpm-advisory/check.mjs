@@ -91,7 +91,7 @@ for (const major of [11, 12, 13]) {
     }
   }
 }
-assert.equal(verifyLock(manifest, lock.replace(/\n/g, '\r\n')), verified,
+assert.equal(verifyLock(manifest, lock.replace(/\r?\n/g, '\r\n')), verified,
   'CRLF lockfile must verify');
 
 // Positive boundary control: the first fixed release is admitted.
