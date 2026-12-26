@@ -395,7 +395,15 @@ def check_main_routing(workflow):
     print(f"{cases} routing states, {permitted} positive cases, {len(mutations)} rejected workflow mutations")
 
 
+class VerificationRuntimeError(RuntimeError):
+    """The self-test cannot certify a run with disabled assertions."""
+
+
 def check(path):
+    # This is intentionally not itself an assertion. Reject an incompatible
+    # interpreter before any self-test work or successful receipt is produced.
+    if not __debug__:
+        raise VerificationRuntimeError("OSV self-test requires assertions enabled")
     workflow = Path(__file__).resolve().parents[1] / ".github/workflows/osv-dependency-report.yml"
     check_main_routing(workflow.read_text(encoding="utf-8"))
     tools = """---
@@ -571,6 +579,9 @@ def main(args):
                 not 0 < source.stat().st_size <= 2 * 1024 * 1024):
             raise ValueError("incomplete scanner receipt")
         verdict = classify_receipt(inventory(source.read_text()), int(code), receipt.read_text())
+    except VerificationRuntimeError as error:
+        print(error)
+        return 2
     except (OSError, ValueError, RecursionError):
         if args and args[0] in ("check", "db"):
             print("lock or database input validation failed")
