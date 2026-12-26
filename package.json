@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@neon/config": "^1.18.1",
-    "@neon/env": "^2.1.30",
+    "@neon/env": "^2.1.32",
     "@neondatabase/serverless": "^1.2.2",
     "fflate": "^0.8.4",
     "next": "16.5.3",
