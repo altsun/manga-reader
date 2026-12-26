@@ -45,3 +45,42 @@ Limits: this is a bounded offline manifest/lockfile guard tied to the advisory
 range above. It does not run the scanner, execute the exploit, verify tarball
 integrity, or prove the absence of other advisories. The advisory workflow is
 unchanged.
+
+## CRLF positive-fixture regression
+
+A Windows checkout already containing CRLF line endings failed the existing
+positive control because an unconditional LF-to-CRLF conversion inserted a
+second carriage return. Normalize only the synthetic positive-control input
+using an optional existing CR before LF. The parser, policy logic, manifest,
+lockfile, and original positive/negative policy controls are unchanged.
+
+Run the independent fixture verifier (also part of `pnpm test`):
+
+```sh
+node verification/pnpm-advisory/check-crlf-fixture.mjs
+```
+
+The verifier uses an independently implemented character scanner and exhaustive
+strings of length 0–7 over text, CR and LF. It checks canonical conversion,
+idempotence, malformed bare-CR preservation, and witnesses that fail with
+the original conversion. In disposable local directories, it also invokes
+the real policy checker and the fixture-only historical mutant with valid
+LF/CRLF inputs and malformed CR inputs in a required field. It requires
+positive receipts and specific negative-control failures; temporary fixtures
+are removed after execution. These are bounded synthetic tests, not security
+scanner or dependency-install results.
+
+Local acceptance (2026-12-24; base `1ada85df0a370170b111e850b6c39beb9efa589a`):
+native Windows Node 24.22.1, pnpm 12.30.1, an existing CRLF checkout and a
+frozen offline 379-package cache install passed the original 60 policy
+cases/10 negative controls and the new 3,280 newline states (696 valid,
+2,584 malformed), 441 old-conversion mutation witnesses and eight actual
+checker subprocess controls. The complete `pnpm test` command returned 0
+with 93 application tests passing and one intentional live-test skip;
+`pnpm lint`, `node node_modules/next/dist/bin/next typegen`,
+`node node_modules/@typescript/native/bin/tsc --noEmit --incremental false`,
+and the four offline Neon HTTP contract cases all passed. POSIX Node 24.24.0
+verified the same two policy checkers using an LF copy of the original lock.
+Native build, live crawler, actual database integration and a security scan
+were not run; the fixtures do not establish a clean security verdict.
+ESLint remains 9 and no dependencies or lockfile entries are changed.
