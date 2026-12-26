@@ -11,3 +11,7 @@ updates:
       # update-types only filters version updates, not security updates.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # The legacy compiler is required by Next/ESLint; native TypeScript is a separate alias (PR #59).
+      # Keep version-update majors manual; security updates are not filtered by update-types.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
