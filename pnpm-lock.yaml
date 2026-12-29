@@ -192,8 +192,8 @@ importers:
         specifier: ^1.19.0
         version: 1.19.0
       '@neon/env':
-        specifier: ^2.1.32
-        version: 2.1.32
+        specifier: ^2.2.0
+        version: 2.2.0
       '@neondatabase/serverless':
         specifier: ^1.2.2
         version: 1.2.2
@@ -663,8 +663,8 @@ packages:
     resolution: {integrity: sha512-zGQy1v77KR0P48LiBmIw1tMEM1+LTDs7vtPxegyHipxRyvyaSr6W52N0x9FbooAKYshyr4azXhwKerdd36hGTw==}
     engines: {node: '>=20.19.0'}
 
-  '@neon/env@2.1.32':
-    resolution: {integrity: sha512-4rKYq0nRuUaBDX4XewyzqJW6flXNv/PWwNxDZ9oKrXe6Ym6dw5mwcx2+olCwp3FvylVPaLMyC/yTuJKjylDUIQ==}
+  '@neon/env@2.2.0':
+    resolution: {integrity: sha512-P+fVi02cBw+gHsghRJNe3tYfeS3mgKvknbY1aSrjl7SA2SeVLz6hwG9kOGIQxRvRyMcv7Uwg4KV21clB6e/ixA==}
     engines: {node: '>=20.19.0'}
     hasBin: true
 
@@ -2946,7 +2946,7 @@ snapshots:
       jiti: 2.7.0
       zod: 4.6.7
 
-  '@neon/env@2.1.32':
+  '@neon/env@2.2.0':
     dependencies:
       '@neon/config': 1.19.0
       yargs: 18.2.0
