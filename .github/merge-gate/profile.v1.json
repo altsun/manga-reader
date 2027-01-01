@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "repository": "altsun/manga-reader",
+  "required_jobs": [
+    {"workflow_path": ".github/workflows/catalog-experiment.yml", "name": "checks"}
+  ],
+  "test_commands": [
+    "pnpm install --frozen-lockfile",
+    "node verification/dependabot/check.mjs",
+    "python3 verification/osv-report.py check pnpm-lock.yaml",
+    "pnpm test",
+    "pnpm test:catalog:neon-http",
+    "pnpm test:catalog:postgres",
+    "pnpm lint",
+    "pnpm build",
+    "pnpm typecheck:native"
+  ],
+  "coverage": null,
+  "notes": "Local inventory mirrors the existing Catalog experiment checks; no application behavior or advisory scanner policy is changed."
+}
