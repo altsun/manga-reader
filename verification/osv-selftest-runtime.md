@@ -56,3 +56,59 @@ this patch (Linux x86_64, Python 3.12.16, Bash 5.2.37, Node 24.24.0):
 Timings are single local observations, not a hosted CI performance claim.
 Finite modes do not purport to cover unsupported interpreter implementations;
 existing integration uses Bash and Python 3.12+.
+
+## Merge-gate command inventory receipt (L1)
+
+The local merge-gate profile now lists the already-running OSV runtime
+self-test immediately after the existing OSV report check. This is a one-line
+metadata correction, not a new check, runtime change, scanner change or
+permission change. At base `21a757300ac71d4d7cc6c56ba5d5e54039c12544`, the
+workflow's 10 literal ordered commands were compared to the previous profile:
+only the runtime self-test was missing. The corrected profile matches all 10;
+all other profile fields and the workflow bytes are unchanged. The old 9-command
+profile is the negative control and fails this comparison.
+
+Reproduce the exact literal-command comparison from the repository root (this
+is specific to the existing workflow layout, not a general YAML parser):
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import json
+import re
+
+workflow = Path(".github/workflows/catalog-experiment.yml").read_text(encoding="utf-8")
+profile = json.loads(Path(".github/merge-gate/profile.v1.json").read_text(encoding="utf-8"))
+# Narrow extraction for the current single-job, literal run-step layout.
+commands = []
+for match in re.finditer(r"^      (?:- )? {0,2}run: (.+)$", workflow, re.M):
+    value = match.group(1)
+    if value == "|":
+        commands.extend(re.match(r"\n((?:          [^\n]+\n)+)", workflow[match.end():]).group(1).strip().split("\n"))
+    else:
+        commands.append(value)
+commands = [command.strip() for command in commands]
+assert len(commands) == 10
+assert profile["test_commands"] == commands
+for name in ("verification/osv-report.py", "verification/check-osv-selftest-runtime.py",
+             "verification/dependabot/check.mjs", "pnpm-lock.yaml"):
+    assert Path(name).is_file()
+print("10 ordered literal commands match the workflow")
+PY
+```
+
+The existing offline distribution checker also passed with the canonical profile
+from Agent Ops pin `25893dba9c1b96b43274e85026f6cef52ae2fbec` supplied via
+`--canonical-profile`:
+
+```sh
+python3 -B .github/merge-gate/check.py --repo-root . --canonical-profile /path/to/manga-reader.json
+```
+
+Canonical profile source: [pinned manga-reader.json](https://github.com/altsun/agent-ops/blob/25893dba9c1b96b43274e85026f6cef52ae2fbec/merge-gate/profiles/manga-reader.json).
+The existing checker verifies distribution and required job/workflow digest
+integrity, not exact test command coverage; that is why the literal comparison
+is separate. The checks passed on native Linux Python 3.12.16 in an isolated
+source snapshot, with no actual OSV scan, dependencies acquired, CI dispatch,
+or production access. Runtime regression is not applicable to this metadata-only
+change; the historical OSV self-test acceptance above is separate evidence.

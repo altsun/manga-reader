@@ -8,6 +8,7 @@
     "pnpm install --frozen-lockfile",
     "node verification/dependabot/check.mjs",
     "python3 verification/osv-report.py check pnpm-lock.yaml",
+    "python3 verification/check-osv-selftest-runtime.py",
     "pnpm test",
     "pnpm test:catalog:neon-http",
     "pnpm test:catalog:postgres",
