@@ -1,5 +1,9 @@
 # Manga Reader
 
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/altsun)
+
+[Support this project on GitHub Sponsors](https://github.com/sponsors/altsun)
+
 **English** · [Tiếng Việt](README.vi.md)
 
 A self-hosted manga reader using Next.js and Google Drive. This repository contains source code and original demo images, not a manga library, user records, or credentials. See the [architecture plan](PLAN.md) and [license and content scope](#license-and-content).
